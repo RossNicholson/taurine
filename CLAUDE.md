@@ -47,15 +47,14 @@ setting "Default length"). Keep the wording plain.
 - After dev builds, `lsregister -u` the build copy so it can't hijack launches of an installed copy.
 
 ## Where we left off (2026-11-28)
-- Everything built; 32 unit tests pass. Ross: "looks good to me". Tried live on Ross's desktop:
-  CLI, links, assertions, command/display/network triggers, and the closed-lid helper from a
-  signed Release copy in /Applications (approved in Login Items): "never sleep" goes on with a
-  timer and off on `taurine off`, on quit and on a kill -9.
-- Release prep done: all 6 Actions secrets set on the repo; `Casks/taurine.rb` committed on a
-  LOCAL `taurine` branch of /Volumes/t7ssd/Dev/homebrew-tap (not pushed: it 404s until a release
-  exists). CI clones the tap fresh, so merge that branch to main and push it right before
-  `make release VERSION=1.0.0`.
-- After the release: HouseStyle More apps entry (new HouseStyle version), BrewDock Discover,
-  rossnicholson.dev page. Ask Ross before releasing.
-- Not tried live: "look active" Accessibility prompt, Wi-Fi trigger (Location prompt),
-  notifications, keyboard shortcut, closed-lid on a real MacBook with the lid shut.
+- **1.0.0 released** 2026-11-28: GitHub release (notarized DMG), cask `taurine` in the tap, page at
+  rossnicholson.dev/taurine (plus privacy/terms/support/home/sitemap), HouseStyle 1.5.0 lists it in
+  More apps (the other apps show it from their next releases), BrewDock Discover entry on BrewDock
+  main (ships with the next BrewDock release).
+- The first CI run failed: on macOS 15 `taurine:off` (no slashes) parsed differently; the verb is
+  now read from the link text. release.sh now prints failing tests instead of hiding them.
+- Tested live: CLI, links, assertions, command/display/network triggers, closed-lid helper
+  (on/off/quit/kill -9). Not yet live-tested: "look active" Accessibility prompt, Wi-Fi trigger
+  (Location prompt), notifications, keyboard shortcut, closed-lid on a real MacBook with the lid shut.
+- Site screenshots left out: about.png showed 0.1.0, settings-extras showed a local path,
+  settings-power greyed out (desktop). Re-render for the site if wanted.
