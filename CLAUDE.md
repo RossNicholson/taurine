@@ -47,11 +47,15 @@ setting "Default length"). Keep the wording plain.
 - After dev builds, `lsregister -u` the build copy so it can't hijack launches of an installed copy.
 
 ## Where we left off (2026-11-28)
-- Everything built; 32 unit tests pass; screenshots rendered; CLI, links, assertions, command/
-  display/network triggers tried live on Ross's (desktop) Mac.
-- Not tried live yet: the panel by hand (computer use was busy in another session), closed-lid
-  helper (needs a MacBook + approving the helper in Login Items), "look active" with the
-  Accessibility prompt, Wi-Fi trigger (Location prompt), notifications, the keyboard shortcut.
-- Not released. Before 1.0: Ross tries it, set the 6 CI secrets (see the Mac release secrets
-  memory), add the `taurine` cask to the tap, then HouseStyle More apps + BrewDock Discover + site
-  page (only once finished).
+- Everything built; 32 unit tests pass. Ross: "looks good to me". Tried live on Ross's desktop:
+  CLI, links, assertions, command/display/network triggers, and the closed-lid helper from a
+  signed Release copy in /Applications (approved in Login Items): "never sleep" goes on with a
+  timer and off on `taurine off`, on quit and on a kill -9.
+- Release prep done: all 6 Actions secrets set on the repo; `Casks/taurine.rb` committed on a
+  LOCAL `taurine` branch of /Volumes/t7ssd/Dev/homebrew-tap (not pushed: it 404s until a release
+  exists). CI clones the tap fresh, so merge that branch to main and push it right before
+  `make release VERSION=1.0.0`.
+- After the release: HouseStyle More apps entry (new HouseStyle version), BrewDock Discover,
+  rossnicholson.dev page. Ask Ross before releasing.
+- Not tried live: "look active" Accessibility prompt, Wi-Fi trigger (Location prompt),
+  notifications, keyboard shortcut, closed-lid on a real MacBook with the lid shut.
