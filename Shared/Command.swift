@@ -10,7 +10,7 @@ import Foundation
 ///     taurine://toggle
 ///     taurine://hold?pid=123&label=make    awake until that process ends
 ///     taurine://release?pid=123
-///     taurine://trigger?do=add&kind=command&value=claude   (see TriggerChange)
+///     taurine://trigger?key=…&reply=…&change=do%3Dadd%26kind%3Dcommand…   (see TriggerRequest)
 enum Command: Equatable, Sendable {
     /// nil length: the default from Settings
     case on(Length?)
@@ -19,7 +19,7 @@ enum Command: Equatable, Sendable {
     case toggle
     case hold(pid: Int32, label: String)
     case release(pid: Int32)
-    case trigger(TriggerChange)
+    case trigger(TriggerRequest)
 
     static let scheme = "taurine"
     static let appBundleID = "com.rossnicholson.Taurine"
@@ -68,8 +68,8 @@ enum Command: Equatable, Sendable {
             guard let pid = value("pid").flatMap(Int32.init), pid > 0 else { return nil }
             self = .release(pid: pid)
         case "trigger":
-            guard let change = TriggerChange(queryItems: items) else { return nil }
-            self = .trigger(change)
+            guard let request = TriggerRequest(queryItems: items) else { return nil }
+            self = .trigger(request)
         default:
             return nil
         }
@@ -97,9 +97,9 @@ enum Command: Equatable, Sendable {
         case .release(let pid):
             parts.host = "release"
             parts.queryItems = [URLQueryItem(name: "pid", value: String(pid))]
-        case .trigger(let change):
+        case .trigger(let request):
             parts.host = "trigger"
-            parts.queryItems = change.queryItems
+            parts.queryItems = request.queryItems
         }
         return parts.url!
     }
@@ -250,6 +250,9 @@ struct StatusFile: Codable, Equatable, Sendable {
     var triggers: TriggerSettings? = nil
     /// What each trigger is doing now, by its command-line name: "claude is working"
     var triggersNow: [String: String]? = nil
+    /// The last trigger request the app answered (its `reply`), and why it refused, if it did
+    var answered: String? = nil
+    var refused: String? = nil
 
     static var url: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -269,5 +272,72 @@ struct StatusFile: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try FileManager.default.createDirectory(at: Self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try encoder.encode(self).write(to: Self.url, options: .atomic)
+    }
+}
+
+/// Trigger changes from the `taurine` tool. They change saved settings, so the
+/// app only takes them with the key in `CLIKey`, which web pages and other
+/// people can't read. All the changes apply together, or none do.
+struct TriggerRequest: Equatable, Sendable {
+    var changes: [TriggerChange]
+    /// Echoed back in the status file, so the tool knows which answer is its own
+    var reply: String
+    var key: String
+
+    var queryItems: [URLQueryItem] {
+        [URLQueryItem(name: "key", value: key), URLQueryItem(name: "reply", value: reply)]
+            + changes.map { change in
+                var inner = URLComponents()
+                inner.queryItems = change.queryItems
+                return URLQueryItem(name: "change", value: inner.percentEncodedQuery)
+            }
+    }
+
+    init(changes: [TriggerChange], reply: String = UUID().uuidString, key: String) {
+        self.changes = changes
+        self.reply = reply
+        self.key = key
+    }
+
+    init?(queryItems items: [URLQueryItem]) {
+        guard let key = items.first(where: { $0.name == "key" })?.value, !key.isEmpty,
+              let reply = items.first(where: { $0.name == "reply" })?.value, !reply.isEmpty else { return nil }
+        var changes: [TriggerChange] = []
+        for item in items where item.name == "change" {
+            var inner = URLComponents()
+            inner.percentEncodedQuery = item.value
+            guard let change = TriggerChange(queryItems: inner.queryItems ?? []) else { return nil }
+            changes.append(change)
+        }
+        guard !changes.isEmpty else { return nil }
+        self.init(changes: changes, reply: reply, key: key)
+    }
+}
+
+/// A private key shared by the app and its `taurine` tool, in a file only this
+/// user can read. Whichever runs first makes it.
+enum CLIKey {
+    static var url: URL { StatusFile.url.deletingLastPathComponent().appendingPathComponent("cli-key") }
+
+    static func read() -> String? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let key = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return key.count >= 32 ? key : nil
+    }
+
+    static func readOrMake() -> String {
+        if let key = read() { return key }
+        let key = (0..<2).map { _ in UUID().uuidString }.joined().replacingOccurrences(of: "-", with: "")
+        let folder = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Made only readable by this user; if the other side won the race, use theirs
+        let temporary = url.path + ".\(getpid()).new"
+        defer { unlink(temporary) }
+        if FileManager.default.createFile(atPath: temporary, contents: Data(key.utf8),
+                                          attributes: [.posixPermissions: 0o600]),
+           link(temporary, url.path) == 0 {
+            return key
+        }
+        return read() ?? key
     }
 }

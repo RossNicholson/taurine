@@ -61,9 +61,6 @@ struct TriggerEditor: View {
     }
 
     /// "120 KB/s", "1.2 MB/s"
-    static func rate(_ bytesPerSecond: Double) -> String {
-        TriggerSettings.rate(bytesPerSecond)
-    }
 }
 
 private struct InfoCard: View {
@@ -274,13 +271,7 @@ enum RunningApps {
         panel.prompt = "Watch"
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK else { return }
-        picked(panel.urls.compactMap { url in
-            guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
-            let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
-                ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
-                ?? url.deletingPathExtension().lastPathComponent
-            return WatchedApp(bundleID: id, name: name)
-        })
+        picked(panel.urls.compactMap(WatchedApp.init(bundleURL:)))
     }
 }
 
@@ -322,8 +313,8 @@ private struct NetworkEditor: View {
             SettingCard(title: "Busy means over", detail: "In and out together, over Wi-Fi and Ethernet", below: {
                 VStack(alignment: .leading, spacing: 8) {
                     PillPicker(selection: $prefs.triggers.networkKBps, options: TriggerSettings.options(TriggerSettings.networkOptions, with: prefs.triggers.networkKBps),
-                               track: AppColors.ground) { TriggerEditor.rate(Double($0) * 1000) }
-                    Text("Right now: \(live.network.map(TriggerEditor.rate) ?? "…")")
+                               track: AppColors.ground) { TriggerSettings.rate(Double($0) * 1000) }
+                    Text("Right now: \(live.network.map(TriggerSettings.rate) ?? "…")")
                         .font(.mono(9.5))
                         .foregroundStyle(AppColors.secondaryText)
                 }

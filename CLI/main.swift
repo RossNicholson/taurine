@@ -51,7 +51,8 @@ func fail(_ message: String, code: Int32 = 1) -> Never {
 /// The Taurine.app this tool is inside (Homebrew's `taurine` is a link to
 /// Contents/Helpers/taurine), so it talks to its own copy of the app
 let ownApp: URL? = {
-    let me = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    // Not argv[0]: that's only what was typed ("taurine") when it's found on the PATH
+    guard let me = Bundle.main.executableURL?.resolvingSymlinksInPath() else { return nil }
     let app = me.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     guard app.pathExtension == "app", Bundle(url: app)?.bundleIdentifier == Command.appBundleID else { return nil }
     return app
@@ -98,48 +99,90 @@ func waitForStatus() -> StatusFile? {
 
 /// Finds an installed app by bundle ID, or by its name as Finder shows it
 func resolveApp(_ name: String) -> WatchedApp? {
-    func app(at url: URL) -> WatchedApp? {
-        guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
-        let shown = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
-            ?? url.deletingPathExtension().lastPathComponent
-        return WatchedApp(bundleID: id, name: shown)
-    }
-    if name.contains("."), !name.hasSuffix(".app"),
+    if name.contains("."), !name.lowercased().hasSuffix(".app"),
        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name) {
-        return app(at: url)
+        return WatchedApp(bundleURL: url)
     }
-    let wanted = (name.hasSuffix(".app") ? String(name.dropLast(4)) : name).lowercased()
+    let wanted = (name.lowercased().hasSuffix(".app") ? String(name.dropLast(4)) : name).lowercased()
     if let running = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName?.lowercased() == wanted }),
        let url = running.bundleURL {
-        return app(at: url)
+        return WatchedApp(bundleURL: url)
     }
+    // The app folders, and one level of folders inside them (Adobe, Setapp…)
     let home = FileManager.default.homeDirectoryForCurrentUser.path
-    for folder in ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities",
-                   "\(home)/Applications"] {
-        guard let items = try? FileManager.default.contentsOfDirectory(atPath: folder) else { continue }
-        if let match = items.first(where: { $0.lowercased() == wanted + ".app" }) {
-            return app(at: URL(fileURLWithPath: folder).appendingPathComponent(match))
+    var apps: [URL] = []
+    for folder in ["/Applications", "/System/Applications", "\(home)/Applications"] {
+        let top = URL(fileURLWithPath: folder)
+        guard let items = try? FileManager.default.contentsOfDirectory(at: top, includingPropertiesForKeys: nil) else { continue }
+        for item in items {
+            if item.pathExtension == "app" { apps.append(item); continue }
+            let inside = (try? FileManager.default.contentsOfDirectory(at: item, includingPropertiesForKeys: nil)) ?? []
+            apps += inside.filter { $0.pathExtension == "app" }
         }
+    }
+    if let byFile = apps.first(where: { $0.deletingPathExtension().lastPathComponent.lowercased() == wanted }) {
+        return WatchedApp(bundleURL: byFile)
+    }
+    for url in apps {
+        if let app = WatchedApp(bundleURL: url), app.name.lowercased() == wanted { return app }
     }
     return nil
 }
 
-struct TriggerList: Encodable {
-    let triggers: TriggerSettings
-    let now: [String: String]
+/// `taurine triggers --json`: kinds by their command-line names throughout
+struct TriggerJSON: Encodable {
+    struct App: Encodable { let name: String; let bundleID: String }
+    struct Item: Encodable {
+        let kind: String
+        let on: Bool
+        let setup: String
+        var now: String? = nil
+        var commands: [String]? = nil
+        var onlyWhileWorking: Bool? = nil
+        var apps: [App]? = nil
+        var networks: [String]? = nil
+        var kbps: Int? = nil
+        var percent: Int? = nil
+        var days: [String]? = nil
+        var from: String? = nil
+        var to: String? = nil
+    }
+    let triggers: [Item]
+    let waitMinutes: Int
+
+    init(_ t: TriggerSettings, now: [String: String]) {
+        let dayNames = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+        triggers = t.added.map { kind in
+            var item = Item(kind: kind.cliName, on: t.isOn(kind), setup: t.setup(of: kind), now: now[kind.cliName])
+            switch kind {
+            case .command: item.commands = t.commands; item.onlyWhileWorking = t.commandsOnlyWhenBusy
+            case .appOpen: item.apps = t.openApps.map { App(name: $0.name, bundleID: $0.bundleID) }
+            case .appFront: item.apps = t.frontApps.map { App(name: $0.name, bundleID: $0.bundleID) }
+            case .wifi: item.networks = t.wifiNetworks
+            case .network: item.kbps = t.networkKBps
+            case .cpu: item.percent = t.cpuPercent
+            case .schedule:
+                item.days = t.scheduleDays.sorted { (($0 + 5) % 7) < (($1 + 5) % 7) }.map { dayNames[$0 - 1] }
+                item.from = ScheduleText.time(t.scheduleStart)
+                item.to = ScheduleText.time(t.scheduleEnd)
+            case .power, .display: break
+            }
+            return item
+        }
+        waitMinutes = t.graceMinutes
+    }
 }
 
 func printTriggers(_ status: StatusFile?, json: Bool) {
     guard let status, let triggers = status.triggers else {
-        fail(appIsRunning() ? "this version of Taurine can't list triggers: update it to 1.1 or later"
+        fail(appIsRunning() ? "Taurine didn't answer. Try again in a moment."
                             : "Taurine isn't running. Open it, or run: taurine trigger add …")
     }
     let now = status.triggersNow ?? [:]
     if json {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        if let data = try? encoder.encode(TriggerList(triggers: triggers, now: now)) {
+        if let data = try? encoder.encode(TriggerJSON(triggers, now: now)) {
             print(String(decoding: data, as: UTF8.self))
         }
         return
@@ -169,25 +212,19 @@ func runTrigger(_ arguments: [String]) -> Never {
     case .failure(let failure):
         fail(failure.message)
     case .success(let changes):
-        // Switching or taking out a trigger that isn't there does nothing: say so
-        if let current = StatusFile.read()?.triggers {
-            for change in changes {
-                switch change {
-                case .setOn(let kind, _), .remove(let kind, _):
-                    if !current.added.contains(kind) {
-                        fail("there's no \(kind.cliName) trigger. Add it with: taurine trigger add \(kind.cliName)")
-                    }
-                default: break
-                }
+        // All the changes go in one request; the app checks them against its
+        // real settings and answers with this request's reply ID
+        let request = TriggerRequest(changes: changes, key: CLIKey.readOrMake())
+        send(.trigger(request))
+        for _ in 0..<100 {
+            if let status = StatusFile.read(), status.answered == request.reply {
+                if let refused = status.refused { fail(refused) }
+                printTriggers(status, json: false)
+                exit(0)
             }
+            Thread.sleep(forTimeInterval: 0.1)
         }
-        var status: StatusFile?
-        for change in changes {
-            send(.trigger(change))
-            status = waitForStatus()
-        }
-        printTriggers(status, json: false)
-        exit(0)
+        fail("Taurine didn't answer. Check with: taurine triggers")
     }
 }
 

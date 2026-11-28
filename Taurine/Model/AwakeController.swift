@@ -193,11 +193,28 @@ final class AwakeController: ObservableObject {
         case .toggle: toggle(now: now)
         case .hold(let pid, let label): hold(pid: pid, label: label, now: now)
         case .release(let pid): release(pid: pid, now: now)
-        case .trigger(let change):
-            prefs.triggers.apply(change)
+        case .trigger(let request):
+            triggerAnswer = (request.reply, changeTriggers(request))
             // Look again straight away, so `taurine triggers` shows the effect
             if running { tick(now: now) }
         }
+    }
+
+    /// The last trigger request answered, and why it was refused (nil when it wasn't)
+    private var triggerAnswer: (reply: String, refused: String?)?
+
+    /// Makes all of a request's changes, or none; says why not
+    private func changeTriggers(_ request: TriggerRequest) -> String? {
+        guard request.key == CLIKey.readOrMake() else {
+            return "Taurine only takes trigger changes from its own taurine command"
+        }
+        var settings = prefs.triggers
+        for change in request.changes {
+            if let problem = settings.problem(with: change) { return problem }
+            settings.apply(change)
+        }
+        prefs.triggers = settings
+        return nil
     }
 
     private func timerChanged(now: Date) {
@@ -312,6 +329,8 @@ final class AwakeController: ObservableObject {
             }
         }
         status.triggersNow = active
+        status.answered = triggerAnswer?.reply
+        status.refused = triggerAnswer?.refused
         writeStatus(status)
     }
 

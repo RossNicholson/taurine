@@ -285,11 +285,46 @@ extension TriggerSettings {
         }
     }
 
-    /// Adds what isn't there yet, keeping the order
-    private static func adding<T: Hashable>(_ new: [T], to list: [T]) -> [T] {
+    /// Adds apps that aren't there yet (by bundle ID: names can differ), keeping the order
+    private static func adding(_ new: [WatchedApp], to list: [WatchedApp]) -> [WatchedApp] {
         var result = list
-        for item in new where !result.contains(item) { result.append(item) }
+        for app in new where !result.contains(where: { $0.bundleID.caseInsensitiveCompare(app.bundleID) == .orderedSame }) {
+            result.append(app)
+        }
         return result
+    }
+
+    /// Why a change can't be made, in words for the command line; nil when it can
+    func problem(with change: TriggerChange) -> String? {
+        func missing(_ kind: TriggerKind) -> String? {
+            added.contains(kind) ? nil
+                : "there's no \(kind.cliName) trigger. Add it with: taurine trigger add \(kind.cliName)"
+        }
+        switch change {
+        case .add, .wait:
+            return nil
+        case .setOn(let kind, _), .threshold(let kind, _):
+            return missing(kind)
+        case .onlyWhileWorking:
+            return missing(.command)
+        case .schedule:
+            return missing(.schedule)
+        case .remove(let kind, let values):
+            if let missing = missing(kind) { return missing }
+            for value in values {
+                let wanted = value.lowercased()
+                let there: Bool
+                switch kind {
+                case .command: there = commands.contains { $0.lowercased() == wanted }
+                case .wifi: there = wifiNetworks.contains { $0.lowercased() == wanted }
+                case .appOpen: there = openApps.contains { $0.matches([wanted]) }
+                case .appFront: there = frontApps.contains { $0.matches([wanted]) }
+                default: there = true
+                }
+                if !there { return "\(value) isn't in the \(kind.cliName) trigger" }
+            }
+            return nil
+        }
     }
 
     private static func adding(_ new: [String], to list: [String]) -> [String] {
@@ -302,6 +337,15 @@ extension TriggerSettings {
 }
 
 extension WatchedApp {
+    /// The app at this location, named as Finder shows it
+    init?(bundleURL url: URL) {
+        guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
+        let name = bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+            ?? bundle.object(forInfoDictionaryKey: "CFBundleName") as? String
+            ?? url.deletingPathExtension().lastPathComponent
+        self.init(bundleID: id, name: name)
+    }
+
     /// Apps travel in links as "bundle.id|Name"
     var value: String { "\(bundleID)|\(name)" }
 

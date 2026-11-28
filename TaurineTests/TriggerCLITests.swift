@@ -55,6 +55,12 @@ final class TriggerCLITests: XCTestCase {
         XCTAssertEqual(changes("set cpu 25"), [.threshold(.cpu, 25)])
         XCTAssertEqual(changes("set wait 5"), [.wait(5)])
         XCTAssertEqual(changes("set wait 10min"), [.wait(10)])
+        XCTAssertEqual(changes("set wait 3 minutes"), [.wait(3)])
+        fails("set wait m5m")
+        fails("set wait 5mmm")
+        fails("set wait 1h")
+        fails("set schedule weekdays 9-9")
+        fails("set schedule weekdays 09:00-09:00")
         XCTAssertEqual(changes("set schedule mon,wed,fri 08:30-12:00"), [.schedule(days: [2, 4, 6], start: 510, end: 720)])
         XCTAssertEqual(changes("set schedule daily 22:00-06:00"), [.schedule(days: Set(1...7), start: 1320, end: 360)])
         XCTAssertEqual(changes("set schedule weekends all-day"), [.schedule(days: [1, 7], start: 0, end: 0)])
@@ -89,12 +95,25 @@ final class TriggerCLITests: XCTestCase {
             .schedule(days: [1, 7], start: 0, end: 0), .schedule(days: [2, 3], start: 1320, end: 360), .wait(5),
         ]
         for change in all {
-            let url = Command.trigger(change).url
-            XCTAssertEqual(Command(url: url), .trigger(change), url.absoluteString)
+            let request = TriggerRequest(changes: [change], key: "k")
+            let url = Command.trigger(request).url
+            XCTAssertEqual(Command(url: url), .trigger(request), url.absoluteString)
         }
-        XCTAssertNil(Command(url: URL(string: "taurine://trigger?do=threshold&kind=cpu&value=500")!))
-        XCTAssertNil(Command(url: URL(string: "taurine://trigger?do=add&kind=teleporter")!))
-        XCTAssertNil(Command(url: URL(string: "taurine://trigger?do=schedule&days=9&start=0&end=0")!))
+        let together = TriggerRequest(changes: all, key: "secret")
+        XCTAssertEqual(Command(url: Command.trigger(together).url), .trigger(together), "one link carries them all")
+
+        func link(_ change: String, key: String? = "k") -> URL {
+            var parts = URLComponents(string: "taurine://trigger")!
+            parts.queryItems = (key.map { [URLQueryItem(name: "key", value: $0)] } ?? [])
+                + [URLQueryItem(name: "reply", value: "r"), URLQueryItem(name: "change", value: change)]
+            return parts.url!
+        }
+        XCTAssertNotNil(Command(url: link("do=wait&value=5")))
+        XCTAssertNil(Command(url: link("do=wait&value=5", key: nil)), "needs the key")
+        XCTAssertNil(Command(url: link("do=threshold&kind=cpu&value=500")))
+        XCTAssertNil(Command(url: link("do=add&kind=teleporter")))
+        XCTAssertNil(Command(url: link("do=schedule&days=9&start=0&end=0")))
+        XCTAssertNil(Command(url: URL(string: "taurine://trigger?do=add&kind=power")!), "the 1.1.0 form isn't taken")
     }
 
     func testApplyingChanges() {
@@ -108,6 +127,8 @@ final class TriggerCLITests: XCTestCase {
 
         t.apply(.add(.appOpen, [xcode.value, xcode.value]))
         XCTAssertEqual(t.openApps, [xcode])
+        t.apply(.add(.appOpen, [WatchedApp(bundleID: "com.apple.dt.xcode", name: "Xcode-beta").value]))
+        XCTAssertEqual(t.openApps, [xcode], "the same app under another name isn't added twice")
         t.apply(.remove(.appOpen, ["xcode"]))
         XCTAssertTrue(t.openApps.isEmpty)
         XCTAssertTrue(t.added.contains(.appOpen), "taking out apps leaves the trigger")
@@ -128,6 +149,21 @@ final class TriggerCLITests: XCTestCase {
 
         t.apply(.remove(.command, []))
         XCTAssertFalse(t.added.contains(.command))
+    }
+
+    func testProblems() {
+        var t = TriggerSettings()
+        XCTAssertNotNil(t.problem(with: .setOn(.wifi, false)))
+        XCTAssertNotNil(t.problem(with: .threshold(.cpu, 70)), "setting a trigger that isn't there")
+        XCTAssertNotNil(t.problem(with: .onlyWhileWorking(false)))
+        XCTAssertNotNil(t.problem(with: .schedule(days: [1], start: 0, end: 60)))
+        XCTAssertNotNil(t.problem(with: .remove(.power, [])))
+        XCTAssertNil(t.problem(with: .add(.power, [])))
+        XCTAssertNil(t.problem(with: .wait(5)))
+        t.apply(.add(.command, ["claude"]))
+        XCTAssertNil(t.problem(with: .onlyWhileWorking(false)))
+        XCTAssertNil(t.problem(with: .remove(.command, ["CLAUDE"])))
+        XCTAssertEqual(t.problem(with: .remove(.command, ["make"])), "make isn't in the command trigger")
     }
 
     func testSetupWording() {
@@ -153,10 +189,24 @@ final class TriggerCommandControllerTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
         let prefs = Preferences(defaults: defaults)
         let controller = AwakeController(prefs: prefs, power: .none)
-        controller.perform(.trigger(.add(.command, ["claude"])))
-        controller.perform(.trigger(.onlyWhileWorking(false)))
+        let key = CLIKey.readOrMake()
+        XCTAssertEqual(CLIKey.readOrMake(), key, "the key stays the same")
+        XCTAssertGreaterThanOrEqual(key.count, 32)
+        let mode = (try? FileManager.default.attributesOfItem(atPath: CLIKey.url.path))?[.posixPermissions] as? Int
+        XCTAssertEqual(mode, 0o600, "only this user can read the key")
+
+        controller.perform(.trigger(TriggerRequest(changes: [.add(.command, ["claude"]), .onlyWhileWorking(false)], key: key)))
         XCTAssertEqual(prefs.triggers.commands, ["claude"])
         XCTAssertFalse(prefs.triggers.commandsOnlyWhenBusy)
         XCTAssertTrue(prefs.triggers.isOn(.command))
+
+        // From a web page or another app: no key, no change
+        controller.perform(.trigger(TriggerRequest(changes: [.add(.power, [])], key: "guessed")))
+        XCTAssertFalse(prefs.triggers.added.contains(.power))
+
+        // One bad change and none of them happen
+        controller.perform(.trigger(TriggerRequest(changes: [.add(.power, []), .threshold(.cpu, 70)], key: key)))
+        XCTAssertFalse(prefs.triggers.added.contains(.power))
+        XCTAssertNotEqual(prefs.triggers.cpuPercent, 70)
     }
 }

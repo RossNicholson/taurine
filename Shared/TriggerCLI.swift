@@ -113,10 +113,12 @@ enum TriggerCLI {
     }
 
     private static func wait(_ values: [String]) -> Result<TriggerChange, Failure> {
+        // 5, 5m, 5min, 5 mins, 5 minutes
         let text = values.joined().lowercased()
-            .replacingOccurrences(of: "minutes", with: "").replacingOccurrences(of: "mins", with: "")
-            .replacingOccurrences(of: "min", with: "").replacingOccurrences(of: "m", with: "")
-        guard let n = Int(text), (0...120).contains(n) else {
+        let digits = text.prefix { $0.isNumber }
+        let unit = text.dropFirst(digits.count)
+        guard ["", "m", "min", "mins", "minute", "minutes"].contains(String(unit)),
+              let n = Int(digits), (0...120).contains(n) else {
             return .failure(Failure("Give a wait in minutes, from 0 to 120, like taurine trigger set wait 5"))
         }
         return .success(.wait(n))
@@ -140,7 +142,10 @@ enum TriggerCLI {
         if ["all-day", "allday", "all"].contains(hours) { return .success(.schedule(days: days, start: 0, end: 0)) }
         let parts = hours.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 2, let from = ClockTime(parts[0]), let to = ClockTime(parts[1]) else { return .failure(usage) }
-        return .success(.schedule(days: days, start: from.hour * 60 + from.minute, end: to.hour * 60 + to.minute))
+        let start = from.hour * 60 + from.minute, end = to.hour * 60 + to.minute
+        // Same start and end means all day: only when that's asked for in words
+        guard start != end else { return .failure(Failure("The start and end are the same. For all day, say: \(values[0]) all-day")) }
+        return .success(.schedule(days: days, start: start, end: end))
     }
 
     /// Calendar weekdays, 1 Sunday to 7 Saturday

@@ -138,7 +138,7 @@ private struct TriggerRow: View {
         case .command: return t.commands.isEmpty ? "Choose commands" : t.commands.joined(separator: ", ")
         case .appOpen: return t.openApps.isEmpty ? "Choose apps" : t.openApps.map(\.name).joined(separator: ", ")
         case .appFront: return t.frontApps.isEmpty ? "Choose apps" : t.frontApps.map(\.name).joined(separator: ", ")
-        case .network: return "Over \(TriggerEditor.rate(Double(t.networkKBps) * 1000))"
+        case .network: return "Over \(TriggerSettings.rate(Double(t.networkKBps) * 1000))"
         case .cpu: return "Over \(t.cpuPercent)% busy"
         case .power: return controller.power.hasBattery ? "On the charger" : "Always: this Mac has no battery"
         case .wifi: return t.wifiNetworks.isEmpty ? "Choose networks" : t.wifiNetworks.joined(separator: ", ")
