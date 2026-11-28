@@ -62,8 +62,7 @@ struct TriggerEditor: View {
 
     /// "120 KB/s", "1.2 MB/s"
     static func rate(_ bytesPerSecond: Double) -> String {
-        if bytesPerSecond >= 1_000_000 { return String(format: "%.1f MB/s", bytesPerSecond / 1_000_000) }
-        return "\(Int((bytesPerSecond / 1000).rounded())) KB/s"
+        TriggerSettings.rate(bytesPerSecond)
     }
 }
 
@@ -88,7 +87,7 @@ private struct GraceCard: View {
 
     var body: some View {
         SettingCard(title: "Wait before stopping", detail: "So a short pause in \(what) doesn't let the Mac sleep", below: {
-            PillPicker(selection: $prefs.triggers.graceMinutes, options: TriggerSettings.graceOptions,
+            PillPicker(selection: $prefs.triggers.graceMinutes, options: TriggerSettings.options(TriggerSettings.graceOptions, with: prefs.triggers.graceMinutes),
                        track: AppColors.ground) { "\($0) min" }
         })
     }
@@ -322,7 +321,7 @@ private struct NetworkEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             SettingCard(title: "Busy means over", detail: "In and out together, over Wi-Fi and Ethernet", below: {
                 VStack(alignment: .leading, spacing: 8) {
-                    PillPicker(selection: $prefs.triggers.networkKBps, options: TriggerSettings.networkOptions,
+                    PillPicker(selection: $prefs.triggers.networkKBps, options: TriggerSettings.options(TriggerSettings.networkOptions, with: prefs.triggers.networkKBps),
                                track: AppColors.ground) { TriggerEditor.rate(Double($0) * 1000) }
                     Text("Right now: \(live.network.map(TriggerEditor.rate) ?? "…")")
                         .font(.mono(9.5))
@@ -344,7 +343,7 @@ private struct CPUEditor: View {
         VStack(alignment: .leading, spacing: 8) {
             SettingCard(title: "Busy means over", detail: "Of the whole processor, all cores together", below: {
                 VStack(alignment: .leading, spacing: 8) {
-                    PillPicker(selection: $prefs.triggers.cpuPercent, options: TriggerSettings.cpuOptions,
+                    PillPicker(selection: $prefs.triggers.cpuPercent, options: TriggerSettings.options(TriggerSettings.cpuOptions, with: prefs.triggers.cpuPercent),
                                track: AppColors.ground) { "\($0)%" }
                     Text("Right now: \(live.cpu.map { "\(Int(($0 * 100).rounded()))%" } ?? "…")")
                         .font(.mono(9.5))

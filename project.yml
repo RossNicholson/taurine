@@ -112,6 +112,8 @@ targets:
     sources:
       - path: CLI
       - path: Shared/Command.swift
+      - path: Shared/TriggerSettings.swift
+      - path: Shared/TriggerCLI.swift
     settings:
       base:
         PRODUCT_NAME: taurine

@@ -193,6 +193,10 @@ final class AwakeController: ObservableObject {
         case .toggle: toggle(now: now)
         case .hold(let pid, let label): hold(pid: pid, label: label, now: now)
         case .release(let pid): release(pid: pid, now: now)
+        case .trigger(let change):
+            prefs.triggers.apply(change)
+            // Look again straight away, so `taurine triggers` shows the effect
+            if running { tick(now: now) }
         }
     }
 
@@ -298,8 +302,17 @@ final class AwakeController: ObservableObject {
 
         jiggler.setRunning(awake && prefs.lookActive)
 
-        writeStatus(StatusFile(awake: awake, until: timer?.ends, forever: timer != nil && timer?.ends == nil,
-                               reasons: reasons.map(\.text), pausedForBattery: pausedForBattery, updated: now))
+        var status = StatusFile(awake: awake, until: timer?.ends, forever: timer != nil && timer?.ends == nil,
+                                reasons: reasons.map(\.text), pausedForBattery: pausedForBattery, updated: now)
+        status.triggers = prefs.triggers
+        var active = [String: String]()
+        for reason in triggerReasons {
+            if case .trigger(let kind) = reason.source {
+                active[kind.cliName] = reason.windingDown ? "\(reason.text), finishing up" : reason.text
+            }
+        }
+        status.triggersNow = active
+        writeStatus(status)
     }
 
     /// Whether the assertions are held, for tests

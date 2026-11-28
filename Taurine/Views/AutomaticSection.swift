@@ -184,27 +184,3 @@ private struct HoldRow: View {
         .card()
     }
 }
-
-enum ScheduleText {
-    static let initials = ["S", "M", "T", "W", "T", "F", "S"]
-
-    static func time(_ minutes: Int) -> String {
-        String(format: "%02d:%02d", minutes / 60, minutes % 60)
-    }
-
-    /// "Weekdays 09:00 to 17:00", "Every day, all day"
-    static func summary(_ t: TriggerSettings) -> String {
-        let days: String
-        switch t.scheduleDays {
-        case [2, 3, 4, 5, 6]: days = "Weekdays"
-        case [1, 7]: days = "Weekends"
-        case Set(1...7): days = "Every day"
-        case []: return "No days chosen"
-        default:
-            let names = Calendar.current.shortWeekdaySymbols
-            days = t.scheduleDays.sorted { (($0 + 5) % 7) < (($1 + 5) % 7) }.map { names[$0 - 1] }.joined(separator: " ")
-        }
-        if t.scheduleStart == t.scheduleEnd { return "\(days), all day" }
-        return "\(days) \(time(t.scheduleStart)) to \(time(t.scheduleEnd))"
-    }
-}

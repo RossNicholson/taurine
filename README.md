@@ -109,6 +109,22 @@ taurine wait 1234           stay awake until a process ends
 taurine status --json
 ```
 
+Triggers can be set up from the command line too:
+
+```
+taurine triggers                              list them, and what they're doing now
+taurine trigger add command claude make       keep awake while these run
+taurine trigger set command always            any session counts, not only while working
+taurine trigger add app-open Xcode            apps by name or bundle ID
+taurine trigger add network 2MB/s             while downloading faster than this
+taurine trigger add schedule weekdays 9-17    days and hours, e.g. mon-fri 08:30-17:30
+taurine trigger off schedule                  switch one off (on to switch it back)
+taurine trigger remove command make           take some out, or the whole trigger
+taurine trigger set wait 5                    minutes to wait before letting go
+```
+
+The kinds are `command`, `app-open`, `app-front`, `network`, `cpu`, `power`, `wifi`, `display` and `schedule`. `taurine help` lists them all.
+
 Homebrew installs it for you. With the DMG, link it once:
 
 ```bash

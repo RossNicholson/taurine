@@ -249,7 +249,7 @@ private struct ExtrasSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingCard(title: "Command line", detail: "taurine 2h · taurine off · taurine while make", below: {
+            SettingCard(title: "Command line", detail: "taurine 2h · taurine off · taurine while make · taurine trigger add command claude", below: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let installed = CommandLineTool.installedPath {
                         HStack(spacing: 6) {

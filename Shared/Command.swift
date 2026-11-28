@@ -10,6 +10,7 @@ import Foundation
 ///     taurine://toggle
 ///     taurine://hold?pid=123&label=make    awake until that process ends
 ///     taurine://release?pid=123
+///     taurine://trigger?do=add&kind=command&value=claude   (see TriggerChange)
 enum Command: Equatable, Sendable {
     /// nil length: the default from Settings
     case on(Length?)
@@ -18,6 +19,7 @@ enum Command: Equatable, Sendable {
     case toggle
     case hold(pid: Int32, label: String)
     case release(pid: Int32)
+    case trigger(TriggerChange)
 
     static let scheme = "taurine"
     static let appBundleID = "com.rossnicholson.Taurine"
@@ -65,6 +67,9 @@ enum Command: Equatable, Sendable {
         case "release":
             guard let pid = value("pid").flatMap(Int32.init), pid > 0 else { return nil }
             self = .release(pid: pid)
+        case "trigger":
+            guard let change = TriggerChange(queryItems: items) else { return nil }
+            self = .trigger(change)
         default:
             return nil
         }
@@ -92,6 +97,9 @@ enum Command: Equatable, Sendable {
         case .release(let pid):
             parts.host = "release"
             parts.queryItems = [URLQueryItem(name: "pid", value: String(pid))]
+        case .trigger(let change):
+            parts.host = "trigger"
+            parts.queryItems = change.queryItems
         }
         return parts.url!
     }
@@ -238,6 +246,10 @@ struct StatusFile: Codable, Equatable, Sendable {
     var updated: Date
     /// New for every write, so the tool can tell when the app has answered
     var writeID: String? = nil
+    /// The triggers, for `taurine triggers`
+    var triggers: TriggerSettings? = nil
+    /// What each trigger is doing now, by its command-line name: "claude is working"
+    var triggersNow: [String: String]? = nil
 
     static var url: URL {
         FileManager.default.homeDirectoryForCurrentUser

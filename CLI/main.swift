@@ -20,12 +20,42 @@ taurine: keep your Mac awake from the command line (Taurine must be installed)
   taurine wait <pid>          stay awake until a process ends
   taurine status [--json]     what Taurine is doing now
 
+Triggers: keep it awake by itself
+  taurine triggers [--json]               list them, and what they're doing now
+  taurine trigger add <kind> [what…]      add one, or add to it
+  taurine trigger remove <kind> [what…]   take some out, or the whole trigger
+  taurine trigger on|off <kind>           switch one on or off
+  taurine trigger set <kind> <value>      change a setting
+
+  Kinds and what they take:
+    command    commands by name           taurine trigger add command claude make
+               always | working           taurine trigger set command always
+    app-open   apps by name or bundle ID  taurine trigger add app-open Xcode
+    app-front  the same, while in front   taurine trigger add app-front Keynote
+    network    speed (default 100 KB/s)   taurine trigger add network 2MB/s
+    cpu        percent busy (50)          taurine trigger set cpu 70
+    power      on the charger             taurine trigger add power
+    wifi       network names              taurine trigger add wifi Home
+    display    an external display        taurine trigger add display
+    schedule   days and hours             taurine trigger add schedule weekdays 9-17
+  taurine trigger set wait 5              minutes commands, downloads and a busy
+                                          Mac wait before letting go
+
 """
 
 func fail(_ message: String, code: Int32 = 1) -> Never {
     FileHandle.standardError.write(Data("taurine: \(message)\n".utf8))
     exit(code)
 }
+
+/// The Taurine.app this tool is inside (Homebrew's `taurine` is a link to
+/// Contents/Helpers/taurine), so it talks to its own copy of the app
+let ownApp: URL? = {
+    let me = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    let app = me.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    guard app.pathExtension == "app", Bundle(url: app)?.bundleIdentifier == Command.appBundleID else { return nil }
+    return app
+}()
 
 /// Sends a command to the app, starting it in the background if needed
 func send(_ command: Command) {
@@ -34,7 +64,7 @@ func send(_ command: Command) {
     configuration.addsToRecentItems = false
     let done = DispatchSemaphore(value: 0)
     nonisolated(unsafe) var failure: Error?
-    guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Command.appBundleID) else {
+    guard let app = ownApp ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: Command.appBundleID) else {
         fail("Taurine isn't installed. Get it with: brew install --cask rossnicholson/tap/taurine")
     }
     NSWorkspace.shared.open([command.url], withApplicationAt: app, configuration: configuration) { _, error in
@@ -50,15 +80,115 @@ func appIsRunning() -> Bool {
 }
 
 /// The status before a command, to wait for the app's answer after it
-let before = StatusFile.read()?.writeID
+nonisolated(unsafe) var lastSeen = StatusFile.read()?.writeID
 
 /// Waits a moment for the app to write its status after a command
 func waitForStatus() -> StatusFile? {
     for _ in 0..<40 {
-        if let status = StatusFile.read(), status.writeID != nil, status.writeID != before { return status }
+        if let status = StatusFile.read(), status.writeID != nil, status.writeID != lastSeen {
+            lastSeen = status.writeID
+            return status
+        }
         Thread.sleep(forTimeInterval: 0.1)
     }
     return StatusFile.read()
+}
+
+// MARK: - Triggers
+
+/// Finds an installed app by bundle ID, or by its name as Finder shows it
+func resolveApp(_ name: String) -> WatchedApp? {
+    func app(at url: URL) -> WatchedApp? {
+        guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
+        let shown = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+            ?? url.deletingPathExtension().lastPathComponent
+        return WatchedApp(bundleID: id, name: shown)
+    }
+    if name.contains("."), !name.hasSuffix(".app"),
+       let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name) {
+        return app(at: url)
+    }
+    let wanted = (name.hasSuffix(".app") ? String(name.dropLast(4)) : name).lowercased()
+    if let running = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName?.lowercased() == wanted }),
+       let url = running.bundleURL {
+        return app(at: url)
+    }
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    for folder in ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities",
+                   "\(home)/Applications"] {
+        guard let items = try? FileManager.default.contentsOfDirectory(atPath: folder) else { continue }
+        if let match = items.first(where: { $0.lowercased() == wanted + ".app" }) {
+            return app(at: URL(fileURLWithPath: folder).appendingPathComponent(match))
+        }
+    }
+    return nil
+}
+
+struct TriggerList: Encodable {
+    let triggers: TriggerSettings
+    let now: [String: String]
+}
+
+func printTriggers(_ status: StatusFile?, json: Bool) {
+    guard let status, let triggers = status.triggers else {
+        fail(appIsRunning() ? "this version of Taurine can't list triggers: update it to 1.1 or later"
+                            : "Taurine isn't running. Open it, or run: taurine trigger add …")
+    }
+    let now = status.triggersNow ?? [:]
+    if json {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        if let data = try? encoder.encode(TriggerList(triggers: triggers, now: now)) {
+            print(String(decoding: data, as: UTF8.self))
+        }
+        return
+    }
+    guard !triggers.added.isEmpty else {
+        print("No triggers yet. Add one, e.g.: taurine trigger add command claude")
+        return
+    }
+    let width = triggers.added.map(\.cliName.count).max() ?? 0
+    for kind in triggers.added {
+        let name = kind.cliName.padding(toLength: width, withPad: " ", startingAt: 0)
+        let state = triggers.isOn(kind) ? "on " : "off"
+        print("\(state)  \(name)  \(triggers.setup(of: kind))")
+        if let text = now[kind.cliName] { print(String(repeating: " ", count: width + 7) + "now: " + text) }
+    }
+    if triggers.added.contains(where: \.hasGrace) {
+        print("Commands, downloads and a busy Mac wait \(triggers.graceMinutes) min before letting go.")
+    }
+}
+
+func runTrigger(_ arguments: [String]) -> Never {
+    guard !arguments.isEmpty else {
+        printTriggers(StatusFile.read(), json: false)
+        exit(0)
+    }
+    switch TriggerCLI.parse(arguments, resolveApp: resolveApp) {
+    case .failure(let failure):
+        fail(failure.message)
+    case .success(let changes):
+        // Switching or taking out a trigger that isn't there does nothing: say so
+        if let current = StatusFile.read()?.triggers {
+            for change in changes {
+                switch change {
+                case .setOn(let kind, _), .remove(let kind, _):
+                    if !current.added.contains(kind) {
+                        fail("there's no \(kind.cliName) trigger. Add it with: taurine trigger add \(kind.cliName)")
+                    }
+                default: break
+                }
+            }
+        }
+        var status: StatusFile?
+        for change in changes {
+            send(.trigger(change))
+            status = waitForStatus()
+        }
+        printTriggers(status, json: false)
+        exit(0)
+    }
 }
 
 func describe(_ status: StatusFile?) -> String {
@@ -183,6 +313,10 @@ case "while", "run":
     if arguments.first == "--" { arguments.removeFirst() }
     guard !arguments.isEmpty else { fail("say which command to run, e.g. taurine while make") }
     runWhile(arguments)
+case "triggers":
+    printTriggers(StatusFile.read(), json: arguments.contains("--json"))
+case "trigger":
+    runTrigger(arguments)
 case "wait":
     guard let pid = arguments.first.flatMap(Int32.init), pid > 0 else { fail("say which process, e.g. taurine wait 1234") }
     guard kill(pid, 0) == 0 || errno == EPERM else { fail("there's no process \(pid)") }
