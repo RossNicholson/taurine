@@ -54,8 +54,8 @@ targets:
       properties:
         CFBundleName: Taurine
         CFBundleDisplayName: Taurine
-        CFBundleShortVersionString: "1.1.0"
-        CFBundleVersion: "3"
+        CFBundleShortVersionString: "1.1.1"
+        CFBundleVersion: "4"
         LSUIElement: true
         NSHighResolutionCapable: true
         LSMinimumSystemVersion: "14.0"
