@@ -5,6 +5,11 @@ generate:
 
 # Build and open a development copy. It's signed with the Developer ID (like
 # releases), so macOS remembers the folder access you grant it between builds.
+# The test host is a Debug copy of the app. Unregister it afterwards, so
+# Spotlight and taurine:// links never open it instead of the installed app.
+LSREGISTER := /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+FORGET_DEBUG = @$(LSREGISTER) -u "$(CURDIR)/build/dd/Build/Products/Debug/Taurine.app" 2>/dev/null || true
+
 run: generate
 	@xcodebuild -project Taurine.xcodeproj -scheme Taurine -configuration Debug \
 		-destination 'platform=macOS' -derivedDataPath build/dd \
@@ -22,6 +27,7 @@ build: generate
 test: generate
 	@xcodebuild test -project Taurine.xcodeproj -scheme Taurine -destination 'platform=macOS' \
 		-derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -quiet
+	$(FORGET_DEBUG)
 
 clean:
 	rm -rf build Taurine.xcodeproj
@@ -42,6 +48,7 @@ screenshots: generate
 	@SCREENSHOTS="$(CURDIR)/build/screenshots" TEST_RUNNER_SCREENSHOTS="$(CURDIR)/build/screenshots" \
 		xcodebuild test -project Taurine.xcodeproj -scheme Taurine -destination 'platform=macOS' \
 		-derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -only-testing:TaurineTests/ScreenshotTests -quiet
+	$(FORGET_DEBUG)
 	@echo "Screenshots in build/screenshots"
 
 # Redraws the app icon from the mascot into the asset catalog.
@@ -49,4 +56,5 @@ icon: generate
 	@TEST_RUNNER_ICON_DIR="$(CURDIR)/Taurine/Assets.xcassets/AppIcon.appiconset" \
 		xcodebuild test -project Taurine.xcodeproj -scheme Taurine -destination 'platform=macOS' \
 		-derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -only-testing:TaurineTests/ScreenshotTests/testAppIcon -quiet
+	$(FORGET_DEBUG)
 	@echo "Icon written to Taurine/Assets.xcassets/AppIcon.appiconset"
