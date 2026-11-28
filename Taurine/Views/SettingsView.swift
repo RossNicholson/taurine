@@ -129,11 +129,10 @@ private struct PowerSettings: View {
     @EnvironmentObject private var prefs: Preferences
     @EnvironmentObject private var closedLid: ClosedLid
     @State private var accessibilityAllowed = Jiggler.hasPermission
-    /// Debug builds can show the MacBook settings on a desktop, for trying them out
+    /// A hidden setting shows the MacBook settings on a desktop, for trying them out:
+    /// defaults write com.rossnicholson.Taurine pretendLaptop -bool YES
     private var laptop: Bool {
-        #if DEBUG
         if UserDefaults.standard.bool(forKey: "pretendLaptop") { return true }
-        #endif
         return MacHardware.hasLid || controller.power.hasBattery
     }
 

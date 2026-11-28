@@ -31,7 +31,8 @@ setting "Default length"). Keep the wording plain.
 ## Commands
 - `make run`: signed (Developer ID) dev build, opens it. Run unsandboxed.
 - `make test`, `make screenshots`, `make icon`. `-demo YES` (Debug): sample state, no assertions.
-  `-pretendLaptop YES` (Debug): shows battery/lid settings on a desktop.
+  `defaults write com.rossnicholson.Taurine pretendLaptop -bool YES` (any build): shows the
+  battery/lid settings on a desktop.
 - Release: `make release VERSION=x.y.z` (RELEASING.md). Ask Ross before releasing.
 
 ## Gotchas
