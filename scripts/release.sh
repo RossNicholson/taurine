@@ -45,8 +45,17 @@ PROJ="$APP.xcodeproj"
 
 if [[ "$RUN_TESTS" -eq 1 ]]; then
   step "Running tests"
+  mkdir -p build
+  set +e
   xcodebuild test -project "$PROJ" -scheme "$SCHEME" \
-    -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO -quiet || fail "tests failed"
+    -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO > build/test.log 2>&1
+  TEST_STATUS=$?
+  set -e
+  if [[ $TEST_STATUS -ne 0 ]]; then
+    # Show what failed: the quiet output hides it
+    grep -E "error:|failed|Restarting after unexpected exit|crash|Test Case .* (passed|failed)" build/test.log | tail -60 || true
+    fail "tests failed"
+  fi
 fi
 
 step "Archiving (Release)"
