@@ -118,12 +118,14 @@ final class ClosedLid: ObservableObject {
             new.remoteObjectInterface = NSXPCInterface(with: TaurineHelperProtocol.self)
             new.setCodeSigningRequirement(HelperInfo.helperRequirement)
             // Only this connection's end counts: an older one closing late mustn't drop a newer one
-            new.invalidationHandler = { [weak self, weak new] in
-                Task { @MainActor in self?.connectionLost(new) }
+            // XPC calls these on its own queue: @Sendable, so Swift doesn't
+            // assume (and check, crashing) that they run on the main thread
+            let id = ObjectIdentifier(new)
+            let lost: @Sendable () -> Void = { [weak self] in
+                Task { @MainActor in self?.connectionLost(id) }
             }
-            new.interruptionHandler = { [weak self, weak new] in
-                Task { @MainActor in self?.connectionLost(new) }
-            }
+            new.invalidationHandler = lost
+            new.interruptionHandler = lost
             new.resume()
             connection = new
         }
@@ -131,9 +133,10 @@ final class ClosedLid: ObservableObject {
     }
 
     private func helperProxy(on connection: NSXPCConnection) -> TaurineHelperProtocol? {
-        connection.remoteObjectProxyWithErrorHandler { [weak self] error in
+        connection.remoteObjectProxyWithErrorHandler { @Sendable [weak self] error in
+            let text = error.localizedDescription
             Task { @MainActor in
-                self?.lastError = "Couldn't reach the closed-lid helper: \(error.localizedDescription)"
+                self?.lastError = "Couldn't reach the closed-lid helper: \(text)"
                 self?.isActive = false
             }
         } as? TaurineHelperProtocol
@@ -141,13 +144,20 @@ final class ClosedLid: ObservableObject {
 
     /// The helper went away (or was restarted): it has switched "never sleep"
     /// off, so ask again if it's still wanted
-    private func connectionLost(_ lost: NSXPCConnection?) {
-        guard let lost, lost === connection else { return }
+    private func connectionLost(_ lost: ObjectIdentifier) {
+        guard let current = connection, ObjectIdentifier(current) == lost else { return }
         connection = nil
         isActive = false
         guard wanted else { return }
         wanted = false
         retries += 1
+        if retries == 1 {
+            // macOS can lose the helper while keeping its approval (the copy
+            // of Taurine that installed it was replaced or deleted): installing
+            // it again from this copy brings it back, without asking again
+            try? service.register()
+            refreshStatus()
+        }
         if retries <= 3 {
             set(true)
         } else {
