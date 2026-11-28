@@ -216,9 +216,8 @@ private struct PowerSettings: View {
                             .font(.mono(10, weight: .semibold))
                             .foregroundStyle(AppColors.text)
                     }
-                    .toggleStyle(.switch)
+                    .toggleStyle(.houseSwitch)
                     .controlSize(.mini)
-                    .tint(AppColors.toggle)
                     SettingNote("A MacBook running shut in a bag can get hot. Taurine switches this off when it stops, quits or the battery gets low.",
                                 isError: false)
                 }
@@ -318,9 +317,12 @@ private struct ExtrasSettings: View {
 }
 
 enum CommandLineTool {
+    /// Screenshots show the installed location rather than a build folder
+    nonisolated(unsafe) static var appURLForScreenshots: URL?
+
     /// The tool inside the app
     static var bundledPath: String {
-        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/taurine").path
+        (appURLForScreenshots ?? Bundle.main.bundleURL).appendingPathComponent("Contents/Helpers/taurine").path
     }
 
     /// Where `taurine` is installed, if it is (Homebrew's cask links it)

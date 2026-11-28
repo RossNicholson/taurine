@@ -99,9 +99,8 @@ private struct TriggerRow: View {
             Toggle("", isOn: Binding(get: { prefs.triggers.isOn(kind) },
                                      set: { prefs.triggers.setOn(kind, $0) }))
                 .labelsHidden()
-                .toggleStyle(.switch)
+                .toggleStyle(.houseSwitch(showsLabel: false))
                 .controlSize(.mini)
-                .tint(AppColors.toggle)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

@@ -83,6 +83,13 @@ final class ScreenshotTests: XCTestCase {
 
     func testRenderPopovers() throws {
         let out = try outputFolder("SCREENSHOTS")
+        // As they'd look on a MacBook with Taurine installed
+        CommandLineTool.appURLForScreenshots = URL(fileURLWithPath: "/Applications/Taurine.app")
+        UserDefaults.standard.set(true, forKey: "pretendLaptop")
+        defer {
+            CommandLineTool.appURLForScreenshots = nil
+            UserDefaults.standard.removeObject(forKey: "pretendLaptop")
+        }
         for tab in [SettingsView.Tab.general, .power, .extras] {
             for dark in [false, true] {
                 let (controller, prefs) = demo(.timer)
