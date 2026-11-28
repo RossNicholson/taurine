@@ -12,16 +12,16 @@ enum MenuBarIcon {
             NSColor.black.set()
             // A cylinder seen from a little above: an oval lid, straight sides,
             // a curved base. That roundness is what says "can", not "battery".
-            let left: CGFloat = 5.2, right: CGFloat = 12.8, mid: CGFloat = 9
-            let lidY: CGFloat = 14.3, lidDepth: CGFloat = 1.5, baseY: CGFloat = 2.6
+            let left: CGFloat = 3.6, right: CGFloat = 14.4, mid: CGFloat = 9
+            let lidY: CGFloat = 14.0, lidDepth: CGFloat = 1.9, baseY: CGFloat = 3.0
             let lid = NSBezierPath(ovalIn: NSRect(x: left, y: lidY - lidDepth, width: right - left, height: lidDepth * 2))
             lid.lineWidth = 1.3
             lid.stroke()
             let sides = NSBezierPath()
             sides.move(to: NSPoint(x: left, y: lidY))
             sides.line(to: NSPoint(x: left, y: baseY))
-            sides.curve(to: NSPoint(x: right, y: baseY), controlPoint1: NSPoint(x: left, y: baseY - 2.0),
-                        controlPoint2: NSPoint(x: right, y: baseY - 2.0))
+            sides.curve(to: NSPoint(x: right, y: baseY), controlPoint1: NSPoint(x: left, y: baseY - 2.5),
+                        controlPoint2: NSPoint(x: right, y: baseY - 2.5))
             sides.line(to: NSPoint(x: right, y: lidY))
             sides.lineWidth = 1.4
             sides.lineCapStyle = .round
@@ -31,14 +31,14 @@ enum MenuBarIcon {
             if let level {
                 // The ring pull, standing up off the lid
                 let tab = NSBezierPath()
-                tab.move(to: NSPoint(x: mid - 0.4, y: lidY))
-                tab.line(to: NSPoint(x: mid + 2.2, y: 17.5))
+                tab.move(to: NSPoint(x: mid - 0.6, y: lidY))
+                tab.line(to: NSPoint(x: mid + 2.6, y: 17.6))
                 tab.lineWidth = 1.5
                 tab.lineCapStyle = .round
                 tab.stroke()
 
                 // The drink, its surface an oval like the lid's, going down as time runs out
-                let inLeft = left + 1.9, inRight = right - 1.9
+                let inLeft = left + 2.0, inRight = right - 2.0
                 let lowest = baseY + 0.4, highest = lidY - lidDepth - 1.6
                 let stepped = (min(1, max(0, level)) * Double(levels)).rounded(.up) / Double(levels)
                 if stepped > 0 {
@@ -46,20 +46,20 @@ enum MenuBarIcon {
                     let drink = NSBezierPath()
                     drink.move(to: NSPoint(x: inLeft, y: surface))
                     drink.line(to: NSPoint(x: inLeft, y: baseY + 0.2))
-                    drink.curve(to: NSPoint(x: inRight, y: baseY + 0.2), controlPoint1: NSPoint(x: inLeft, y: baseY - 1.0),
-                                controlPoint2: NSPoint(x: inRight, y: baseY - 1.0))
+                    drink.curve(to: NSPoint(x: inRight, y: baseY + 0.2), controlPoint1: NSPoint(x: inLeft, y: baseY - 1.6),
+                                controlPoint2: NSPoint(x: inRight, y: baseY - 1.6))
                     drink.line(to: NSPoint(x: inRight, y: surface))
                     // The front half of the surface oval
-                    drink.curve(to: NSPoint(x: inLeft, y: surface), controlPoint1: NSPoint(x: inRight, y: surface - 1.0),
-                                controlPoint2: NSPoint(x: inLeft, y: surface - 1.0))
+                    drink.curve(to: NSPoint(x: inLeft, y: surface), controlPoint1: NSPoint(x: inRight, y: surface - 1.3),
+                                controlPoint2: NSPoint(x: inLeft, y: surface - 1.3))
                     drink.close()
                     drink.fill()
-                    let top = NSBezierPath(ovalIn: NSRect(x: inLeft, y: surface - 0.75, width: inRight - inLeft, height: 1.5))
+                    let top = NSBezierPath(ovalIn: NSRect(x: inLeft, y: surface - 1.0, width: inRight - inLeft, height: 2.0))
                     top.fill()
                 }
             } else {
                 // Sealed: the ring pull lies flat on the lid
-                let tab = NSBezierPath(ovalIn: NSRect(x: mid - 1.6, y: lidY - 0.6, width: 3.2, height: 1.2))
+                let tab = NSBezierPath(ovalIn: NSRect(x: mid - 2.2, y: lidY - 0.7, width: 4.4, height: 1.4))
                 tab.fill()
             }
             return true
