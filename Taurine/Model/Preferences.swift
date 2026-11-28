@@ -10,7 +10,7 @@ final class Preferences: ObservableObject {
 
     let defaults: UserDefaults
 
-    /// What "Crack one open", right-click, the shortcut and `taurine on` use
+    /// What the Keep awake button, right-click, the shortcut and `taurine on` use
     @Published var defaultLength: Length { didSet { save(defaultLength, Keys.defaultLength) } }
     /// Timers keep the screen on too (otherwise only the Mac stays awake)
     @Published var keepScreenOn: Bool { didSet { defaults.set(keepScreenOn, forKey: Keys.keepScreenOn) } }

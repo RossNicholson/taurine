@@ -57,7 +57,7 @@ final class ProcessScanner {
     private var lastTime: [String: UInt64] = [:]
     private var lastLook: Date?
     /// A watched command counts as busy above this share of one core
-    static let busyShare = 0.02
+    static let busyShare = 0.01
 
     private static let timebase: (numer: UInt64, denom: UInt64) = {
         var info = mach_timebase_info_data_t()

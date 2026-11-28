@@ -233,6 +233,8 @@ struct StatusFile: Codable, Equatable, Sendable {
     /// Battery too low, so nothing keeps it awake
     var pausedForBattery: Bool
     var updated: Date
+    /// New for every write, so the tool can tell when the app has answered
+    var writeID: String? = nil
 
     static var url: URL {
         FileManager.default.homeDirectoryForCurrentUser

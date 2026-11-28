@@ -182,6 +182,9 @@ final class AwakeController: ObservableObject {
     }
 
     func perform(_ command: Command, now: Date = Date()) {
+        // The command line tool waits for a fresh status, even if nothing changed
+        lastStatus = nil
+        defer { if lastStatus == nil { apply(now: now) } }
         switch command {
         case .on(let length): start(length, now: now)
         case .until(let hour, let minute):
@@ -324,10 +327,13 @@ final class AwakeController: ObservableObject {
         guard running else { return }
         var compare = status
         compare.updated = lastStatus?.updated ?? status.updated
+        compare.writeID = lastStatus?.writeID
         // Rewrite when something changed, and now and then so the tool can tell it's fresh
         if compare == lastStatus, let last = lastStatus, status.updated.timeIntervalSince(last.updated) < 60 { return }
-        lastStatus = status
-        try? status.write()
+        var fresh = status
+        fresh.writeID = UUID().uuidString
+        lastStatus = fresh
+        try? fresh.write()
     }
 
     // MARK: - Stats

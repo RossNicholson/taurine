@@ -63,6 +63,14 @@ APPBUNDLE="build/export/$APP.app"
 # Capture then string-match: piping codesign into `grep -q` races under pipefail.
 SIGN_INFO="$(codesign -dvvv "$APPBUNDLE" 2>&1)"
 [[ "$SIGN_INFO" == *"Authority=Developer ID Application"* ]] || fail "app is not Developer ID signed"
+# The closed-lid helper and the command line tool are signed too, with the hardened runtime
+for NESTED in "$APPBUNDLE/Contents/MacOS/TaurineHelper" "$APPBUNDLE/Contents/Helpers/taurine"; do
+  [[ -f "$NESTED" ]] || fail "missing $NESTED"
+  NESTED_INFO="$(codesign -dvvv "$NESTED" 2>&1)"
+  [[ "$NESTED_INFO" == *"Authority=Developer ID Application"* ]] || fail "$NESTED is not Developer ID signed"
+  [[ "$NESTED_INFO" == *"runtime"* ]] || fail "$NESTED lacks the hardened runtime"
+done
+codesign --verify --deep --strict "$APPBUNDLE" || fail "the app's signature doesn't verify"
 
 # Version comes from the built app — works whether or not the project is XcodeGen.
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APPBUNDLE/Contents/Info.plist")"

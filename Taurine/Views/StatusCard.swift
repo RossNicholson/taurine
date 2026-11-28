@@ -32,14 +32,14 @@ private struct SleepingCard: View {
                         .font(.display(24, relativeTo: .title))
                         .textCase(.uppercase)
                     Text(prefs.defaultLength == .forever
-                         ? "Crack one open and it stays awake until you stop it."
-                         : "Crack one open and it stays awake for \(prefs.defaultLength.label).")
+                         ? "Keep it awake until you stop it."
+                         : "Keep it awake for \(prefs.defaultLength.label).")
                         .font(.mono(10))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
-            PillButton(title: "Crack one open", symbol: "bolt.fill", circle: AppColors.butter) {
+            PillButton(title: "Keep awake", symbol: "bolt.fill", circle: AppColors.butter) {
                 controller.start()
             }
             .fixedSize()
@@ -148,7 +148,7 @@ private struct AutomaticCard: View {
                 }
             }
             HStack(spacing: 8) {
-                PillButton(title: "Crack one open", symbol: "bolt.fill", circle: AppColors.butter) {
+                PillButton(title: "Keep awake", symbol: "bolt.fill", circle: AppColors.butter) {
                     controller.start()
                 }
                 .help("Start a timer too, so it stays awake after these stop")

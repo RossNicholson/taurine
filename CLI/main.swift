@@ -49,10 +49,13 @@ func appIsRunning() -> Bool {
     !NSRunningApplication.runningApplications(withBundleIdentifier: Command.appBundleID).isEmpty
 }
 
+/// The status before a command, to wait for the app's answer after it
+let before = StatusFile.read()?.writeID
+
 /// Waits a moment for the app to write its status after a command
-func waitForStatus(after date: Date) -> StatusFile? {
-    for _ in 0..<30 {
-        if let status = StatusFile.read(), status.updated >= date.addingTimeInterval(-0.5) { return status }
+func waitForStatus() -> StatusFile? {
+    for _ in 0..<40 {
+        if let status = StatusFile.read(), status.writeID != nil, status.writeID != before { return status }
         Thread.sleep(forTimeInterval: 0.1)
     }
     return StatusFile.read()
@@ -70,16 +73,17 @@ func describe(_ status: StatusFile?) -> String {
         lines.append("Awake until \(time) (\(Length.seconds(max(left, 1)).label) left).")
     } else if status.forever {
         lines.append("Awake until you turn it off.")
-    } else {
-        lines.append("Awake.")
     }
-    let others = status.reasons.filter { $0 != "Timer" }
-    if !others.isEmpty { lines.append("Also: " + others.joined(separator: ", ") + ".") }
+    let others = status.reasons.filter { $0 != "Timer" && $0 != "Until you stop it" }
+    if !others.isEmpty {
+        lines.append((lines.isEmpty ? "Awake: " : "Also: ") + others.joined(separator: ", ") + ".")
+    }
+    if lines.isEmpty { lines.append("Awake.") }
     return lines.joined(separator: "\n")
 }
 
-func printStatus(json: Bool, after date: Date? = nil) {
-    let status = date.map(waitForStatus(after:)) ?? StatusFile.read()
+func printStatus(json: Bool, waiting: Bool = false) {
+    let status = waiting ? waitForStatus() : StatusFile.read()
     if json {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
@@ -136,7 +140,6 @@ func runWhile(_ arguments: [String]) -> Never {
 // MARK: - Arguments
 
 var arguments = Array(CommandLine.arguments.dropFirst())
-let started = Date()
 
 guard let verb = arguments.first?.lowercased() else {
     printStatus(json: false)
@@ -160,22 +163,22 @@ case "on", "start":
             fail("can't read \"\(text)\" as a length. Try 45m, 2h, 1h30m or forever.")
         }
     }
-    printStatus(json: false, after: started)
+    printStatus(json: false, waiting: true)
 case "forever":
     send(.on(.forever))
-    printStatus(json: false, after: started)
+    printStatus(json: false, waiting: true)
 case "until":
     guard let clock = ClockTime(arguments.joined()) else {
         fail("can't read \"\(arguments.joined(separator: " "))\" as a time. Try 18:30 or 6:30pm.")
     }
     send(.until(hour: clock.hour, minute: clock.minute))
-    printStatus(json: false, after: started)
+    printStatus(json: false, waiting: true)
 case "off", "stop":
     send(.off)
-    printStatus(json: false, after: started)
+    printStatus(json: false, waiting: true)
 case "toggle":
     send(.toggle)
-    printStatus(json: false, after: started)
+    printStatus(json: false, waiting: true)
 case "while", "run":
     if arguments.first == "--" { arguments.removeFirst() }
     guard !arguments.isEmpty else { fail("say which command to run, e.g. taurine while make") }
@@ -189,7 +192,7 @@ default:
     // `taurine 2h` is `taurine on 2h`
     if let length = Length(([verb] + arguments).joined()) {
         send(.on(length))
-        printStatus(json: false, after: started)
+        printStatus(json: false, waiting: true)
     } else {
         FileHandle.standardError.write(Data(usage.utf8))
         fail("unknown command \"\(verb)\"")

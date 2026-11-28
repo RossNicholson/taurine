@@ -51,7 +51,7 @@ private struct GeneralSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SettingCard(title: "Crack one open lasts", detail: "Also the shortcut, right-click and taurine on", trailing: {
+            SettingCard(title: "Default length", detail: "For Keep awake, right-click, the shortcut and taurine on", trailing: {
                 Picker("Length", selection: $prefs.defaultLength) {
                     ForEach(Preferences.lengths, id: \.self) { Text($0.label).tag($0) }
                 }
@@ -81,7 +81,7 @@ private struct GeneralSettings: View {
                           isOn: Binding(get: { prefs.notifyWhenDone }, set: { setNotify($0) })) {
                 if let notificationError { SettingNote(notificationError) }
             }
-            SettingToggle(title: "Start when Taurine opens", detail: "Cracks one open straight away, for the length above",
+            SettingToggle(title: "Start when Taurine opens", detail: "Keeps your Mac awake straight away, for the default length",
                           isOn: $prefs.startOnLaunch)
             SettingToggle(title: "Weekly stats", detail: "How long your Mac was kept awake, in the panel",
                           isOn: $prefs.showStats)

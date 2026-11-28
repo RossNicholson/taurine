@@ -80,7 +80,7 @@ struct IsAwakeIntent: AppIntent {
 struct TaurineShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: KeepAwakeIntent(), phrases: ["Keep my Mac awake with \(.applicationName)",
-                                                         "Crack open a \(.applicationName)"],
+                                                         "Start \(.applicationName)"],
                     shortTitle: "Keep Awake", systemImageName: "bolt.fill")
         AppShortcut(intent: StopKeepingAwakeIntent(), phrases: ["Stop \(.applicationName)"],
                     shortTitle: "Stop", systemImageName: "moon.zzz.fill")

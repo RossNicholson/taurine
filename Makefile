@@ -18,7 +18,7 @@ build: generate
 	@xcodebuild -project Taurine.xcodeproj -scheme Taurine -configuration Debug \
 		-destination 'platform=macOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -quiet build
 
-# Run the unit tests. The git tests make throwaway repos in a temporary folder.
+# Run the unit tests (parsing, triggers, the controller, and a few that read the real Mac).
 test: generate
 	@xcodebuild test -project Taurine.xcodeproj -scheme Taurine -destination 'platform=macOS' \
 		-derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO -quiet
@@ -36,7 +36,7 @@ release:
 dmg:
 	@scripts/release.sh
 
-# Renders the panel and its popovers with demo repos into build/screenshots,
+# Renders the panel and its popovers with demo timers and triggers into build/screenshots,
 # for the README and website and for checking the design.
 screenshots: generate
 	@SCREENSHOTS="$(CURDIR)/build/screenshots" TEST_RUNNER_SCREENSHOTS="$(CURDIR)/build/screenshots" \
