@@ -26,8 +26,11 @@ enum Command: Equatable, Sendable {
 
     init?(url: URL) {
         guard url.scheme?.lowercased() == Self.scheme else { return nil }
-        // taurine://on and taurine:on both work
-        let verb = (url.host ?? url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))).lowercased()
+        // taurine://on and taurine:on both work. Read the verb from the text itself:
+        // Foundation splits a link without "//" differently between macOS versions.
+        var rest = Substring(url.absoluteString)
+        rest = rest.dropFirst((url.scheme ?? "").count + 1).drop { $0 == "/" }
+        let verb = String(rest.prefix { $0 != "?" && $0 != "/" && $0 != "#" }).lowercased()
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? {
             items.first { $0.name.lowercased() == name }?.value?.trimmingCharacters(in: .whitespaces)
