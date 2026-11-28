@@ -1,81 +1,99 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="Taurine's icon: a can of energy drink with a face"></p>
+<p align="center">
+  <img src="docs/icon.png" alt="Taurine icon: a can of energy drink with a smiling face" width="128" height="128">
+</p>
 
-# Taurine
-
-A menu bar app that keeps your Mac awake: for a while, until a time, until you
-stop it, or by itself while something's going on, such as Claude Code working,
-a build running, a download or a chosen app being open. The can in the menu bar
-is open while your Mac is kept awake, and the drink goes down as a timer runs out.
-
-Free and open source (MIT). macOS 14 Sonoma or later.
+<h1 align="center">Taurine</h1>
 
 <p align="center">
-  <img src="docs/panel-light.png" width="300" alt="The panel with a timer running">
-  <img src="docs/panel-automatic.png" width="300" alt="The panel kept awake by triggers">
+  <strong>Keeps your Mac awake, for as long as you need.</strong><br>
+  An open-source Mac menu bar app. Keep your Mac awake for a while, until a time or until you stop it, or let it stay awake by itself while something's going on: Claude Code working, a build running, a download, an app open or the charger plugged in. The can in the menu bar opens while your Mac is kept awake, and the drink goes down as a timer runs out.
 </p>
+
+<p align="center">
+  <a href="https://github.com/RossNicholson/taurine/releases/latest"><img src="https://img.shields.io/github/v/release/RossNicholson/taurine?label=release&color=F6E2A4&labelColor=232428" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-14%2B-C2E6D6?labelColor=232428" alt="macOS 14 or later">
+  <img src="https://img.shields.io/badge/Swift-6-F6C3B4?labelColor=232428" alt="Swift 6">
+  <img src="https://img.shields.io/badge/signed%20%26%20notarized-yes-C3C7F6?labelColor=232428" alt="Signed and notarized">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-DCD2F0?labelColor=232428" alt="MIT licence"></a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/panel-dark.png">
+    <img src="docs/panel.png" alt="Taurine's menu bar panel: a timer with 1 hour 22 minutes left, buttons to add 30 minutes or an hour, length presets and the triggers below" width="320">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#triggers">Triggers</a> ·
+  <a href="#closed-lid-mode">Closed-lid mode</a> ·
+  <a href="#command-line">Command line</a> ·
+  <a href="#privacy">Privacy</a> ·
+  <a href="#build-from-source">Build</a>
+</p>
+
+---
 
 ## Install
 
+```bash
+brew tap RossNicholson/tap
+brew trust --cask rossnicholson/tap/taurine
+brew install --cask taurine
 ```
-brew install --cask rossnicholson/tap/taurine
-```
 
-This also installs the `taurine` command line tool. Or download the DMG from
-[Releases](https://github.com/RossNicholson/taurine/releases).
+Homebrew 7 asks you to trust casks from other taps before installing them. On older versions of Homebrew, skip the `brew trust` line. The cask also installs the `taurine` command line tool.
 
-## What it does
+Or download the DMG from the [latest release](https://github.com/RossNicholson/taurine/releases/latest). Needs macOS 14 Sonoma or later. Taurine updates itself (Settings → Check for updates).
 
-**Timers.** Click the can for the panel: keep awake for 15 minutes to 8 hours,
-until you stop it, for a length of your own, or until a time of day. Add 30
-minutes or an hour while it runs. Right-click the can (or use your keyboard
-shortcut) to turn it on or off straight away, for the default length you choose.
+## Features
 
-**Triggers.** Keep your Mac awake by itself:
+- **One click.** Click the can for the panel and keep your Mac awake for 15 minutes to 8 hours, until you stop it, for a length of your own, or until a time of day. Add 30 minutes or an hour while it runs.
+- **Right-click to toggle.** Right-click the can, or press your own keyboard shortcut, to turn it on or off straight away for your default length.
+- **A can that drains.** Sealed when your Mac can sleep, open while it's kept awake, with the drink going down as the timer runs out. The time left can show in the menu bar too.
+- **Triggers.** Keep your Mac awake by itself while a command runs, an app is open, you're downloading and more. [See below](#triggers).
+- **Screen on, or just the Mac.** Keep the display on too, or let it turn off while the Mac keeps working.
+- **Battery sense.** Stops when the battery gets low and pauses triggers until you plug in. Optionally stops the timer when you unplug.
+- **Closed-lid mode.** Shut a MacBook's lid and it keeps running, without the charger, display and keyboard Apple's clamshell mode needs. [See below](#closed-lid-mode).
+- **Look active in chat apps.** Teams, Slack and the like mark you away when you haven't touched the Mac for a while. With this on, while Taurine keeps your Mac awake, it nudges the pointer after a minute idle without moving it. Needs the Accessibility permission.
+- **A nudge when time's up.** A notification with buttons for 30 more minutes or an hour.
+- **Shortcuts and links.** Shortcuts actions to keep the Mac awake, stop, toggle or ask whether it's awake, and `taurine://` links for other apps and scripts.
+- **Weekly stats.** How long your Mac was kept awake each day this week.
+- **Your way.** Open at login, start keeping awake as soon as Taurine opens, and pick the default length.
+
+<p align="center">
+  <img src="docs/panel-automatic.png" alt="Taurine's panel kept awake by triggers: make release running, Claude Code working, Xcode open and the network busy" width="320">
+  &nbsp;&nbsp;
+  <img src="docs/menubar.png" alt="The menu bar with Taurine's open can and 1:22 left" width="420">
+</p>
+
+## Triggers
+
+Add a trigger from the panel and Taurine keeps your Mac awake while it's true:
 
 | Trigger | Keeps it awake |
 |---|---|
-| While a command runs | while `claude`, `xcodebuild`, `brew`, `make`… is running. "Only while working" ignores an idle Claude Code session sitting at its prompt |
-| While an app is open | while any of the apps you choose is running |
-| While an app is in front | only while you're using one of them |
-| While downloading | while data goes in or out faster than you choose |
-| While the Mac is busy | while the processor is working hard (renders, exports) |
-| While plugged in | whenever it's on the charger |
-| On a Wi-Fi network | at home, at the office… |
-| With an external display | while a monitor is plugged in |
-| During set hours | e.g. weekdays 9 to 5, or overnight |
+| **While a command runs** | while `claude`, `xcodebuild`, `brew`, `make`… is running. "Only while working" ignores an idle Claude Code session sitting at its prompt |
+| **While an app is open** | while any of the apps you choose is running |
+| **While an app is in front** | only while you're using one of them |
+| **While downloading** | while data goes in or out faster than you choose |
+| **While the Mac is busy** | while the processor is working hard, for renders and exports |
+| **While plugged in** | whenever it's on the charger |
+| **On a Wi-Fi network** | at home, at the office… |
+| **With an external display** | while a monitor is plugged in |
+| **During set hours** | such as weekdays 9 to 5, or overnight |
 
-Bursty ones (commands, downloads, a busy Mac) wait a couple of minutes before
-letting go, so a short pause doesn't let the Mac sleep.
+Commands, downloads and a busy Mac come in bursts, so those wait a couple of minutes before letting go: a short pause doesn't let the Mac sleep.
 
-**Power.**
-- Keep the screen on too, or only the Mac (the screen can turn off while it keeps working).
-- Stop when the battery gets low, and pause triggers until you plug in.
-- Stop the timer when you unplug.
-- **Closed-lid mode**: shut a MacBook's lid and it keeps running, without the
-  charger, display and keyboard Apple's clamshell mode needs. See below.
+## Closed-lid mode
 
-**Also.** A notification when time's up (with buttons for more time), the time
-left in the menu bar, a global keyboard shortcut, start at login, start
-straight away when Taurine opens, weekly stats, and "Look active in chat apps".
-
-### Look active in chat apps
-Teams, Slack and the like mark you away when you haven't touched the Mac for a
-while; keeping the Mac awake doesn't change that. With this on, while Taurine
-keeps your Mac awake, it nudges the pointer after a minute idle, without moving
-it. It needs the Accessibility permission (System Settings → Privacy & Security
-→ Accessibility).
-
-### Closed-lid mode
-macOS only lets a MacBook run with its lid shut through its "never sleep"
-setting (`pmset disablesleep`), which needs administrator rights. Taurine
-installs a tiny helper for this, which you approve in System Settings → General
-→ Login Items. The helper does nothing but switch that one setting, and:
+macOS only lets a MacBook keep running with its lid shut through its "never sleep" setting (`pmset disablesleep`), which needs administrator rights. Taurine installs a tiny helper for this, which you approve in System Settings → General → Login Items. The helper does nothing but switch that one setting, and:
 
 - it's only on while Taurine is keeping your Mac awake;
-- it's switched off when Taurine stops, quits or crashes (the helper notices
-  the connection go), when the Mac restarts, and when the battery gets low;
-- by default it only works while you're plugged in. A MacBook running shut in
-  a bag can get hot.
+- it's switched off when Taurine stops, quits or crashes (the helper notices the connection go), when the Mac restarts, and when the battery gets low;
+- by default it only works while you're plugged in. A MacBook running shut in a bag can get hot.
 
 ## Command line
 
@@ -86,56 +104,49 @@ taurine forever             until you turn it off
 taurine until 18:30         until a time: 18:30, 6pm, 6:30pm
 taurine off                 stop (triggers keep working)
 taurine toggle
-taurine while make release  run a command, stay awake until it ends (keeps its exit code)
+taurine while make release  run a command and stay awake until it ends (keeps its exit code)
 taurine wait 1234           stay awake until a process ends
 taurine status --json
 ```
 
 Homebrew installs it for you. With the DMG, link it once:
 
-```
+```bash
 sudo mkdir -p /usr/local/bin && sudo ln -sf /Applications/Taurine.app/Contents/Helpers/taurine /usr/local/bin/taurine
 ```
 
-## Shortcuts and links
-
-Shortcuts gets **Keep Mac Awake** (minutes, or empty for the default), **Keep
-Mac Awake Until**, **Stop Keeping Mac Awake**, **Toggle Keeping Mac Awake** and
-**Is Mac Kept Awake?**.
-
-Other apps and scripts can open `taurine://` links:
-
-```
-taurine://on                  the default length
-taurine://on?for=1h30m        or ?minutes=90
-taurine://forever
-taurine://until?time=18:00
-taurine://off
-taurine://toggle
-```
+Other apps and scripts can open `taurine://on`, `taurine://on?for=1h30m`, `taurine://forever`, `taurine://until?time=18:00`, `taurine://off` and `taurine://toggle`.
 
 ## Privacy
 
-Taurine works on your Mac and sends nothing anywhere. It only goes online to
-check for updates (GitHub). Location permission is only asked for by the Wi-Fi
-trigger, because macOS won't tell apps the network's name without it; Taurine
-never looks at where you are.
+Taurine works on your Mac and sends nothing anywhere. It only goes online to check GitHub for updates. It has no analytics or tracking, and no account. Location permission is only asked for by the Wi-Fi trigger, because macOS won't tell apps the network's name without it; Taurine never looks at where you are. Your settings and stats stay on your Mac.
 
-## Building
+## Build from source
 
-Needs Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+You need Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
-```
-make run          # a signed dev build
-make test
-make screenshots  # renders the panel into build/screenshots
-make icon         # redraws the app icon from the mascot
+```bash
+git clone https://github.com/RossNicholson/taurine.git
+cd taurine
+make build   # or: make test
 ```
 
-Made by [Ross Nicholson](https://rossnicholson.dev). Part of a set of Mac apps
-that share a look: [BrewDock](https://github.com/RossNicholson/brewdock),
-[ClawdBar](https://github.com/RossNicholson/clawdbar),
-[Mop Up](https://github.com/RossNicholson/mop-up),
-[KeyBar](https://github.com/RossNicholson/KeyBar),
-[Repo Radar](https://github.com/RossNicholson/reporadar) and
-[MacPing](https://github.com/RossNicholson/macping).
+`make run` signs with the maintainer's Developer ID. To build your own copy, open the project with `xcodegen generate && open Taurine.xcodeproj` and pick your own team. Closed-lid mode needs a signed copy: the helper only talks to a Taurine signed by the same team.
+
+## Credits
+
+The look comes from [HouseStyle](https://github.com/RossNicholson/mac-house-style), shared with my other Mac apps: [BrewDock](https://github.com/RossNicholson/brewdock), [ClawdBar](https://github.com/RossNicholson/clawdbar), [Mop Up](https://github.com/RossNicholson/mop-up), [KeyBar](https://github.com/RossNicholson/keybar), [Repo Radar](https://github.com/RossNicholson/reporadar) and [MacPing](https://github.com/RossNicholson/macping). It uses [Barlow Condensed](https://github.com/jpt/barlow) and [Geist Mono](https://github.com/vercel/geist-font), both under the SIL Open Font Licence.
+
+## Support
+
+Taurine is made by [Ross Nicholson](https://rossnicholson.dev). For help, see the [support page](https://rossnicholson.dev/support) or email support@rossnicholson.dev.
+
+If Taurine kept your Mac going, you can [buy me a coffee](https://buymeacoffee.com/rossnicholson) ☕
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support%20Ross-F6E2A4?logo=buy-me-a-coffee&labelColor=232428)](https://buymeacoffee.com/rossnicholson)
+
+---
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
