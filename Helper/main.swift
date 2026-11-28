@@ -55,6 +55,9 @@ final class Helper: NSObject, NSXPCListenerDelegate, TaurineHelperProtocol, @unc
     private let queue = DispatchQueue(label: "com.rossnicholson.Taurine.Helper")
     private var connections = 0
     private var idleExit: DispatchWorkItem?
+    /// The connections that want "never sleep" (more than one person can be
+    /// logged in, each with Taurine): it stays on while any of them does
+    private var wanting = Set<ObjectIdentifier>()
 
     func start() {
         // A fresh start means nobody has asked for "never sleep": undo any left over
@@ -65,7 +68,8 @@ final class Helper: NSObject, NSXPCListenerDelegate, TaurineHelperProtocol, @unc
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
         connection.exportedInterface = NSXPCInterface(with: TaurineHelperProtocol.self)
         connection.exportedObject = self
-        connection.invalidationHandler = { [weak self] in self?.connectionEnded() }
+        let id = ObjectIdentifier(connection)
+        connection.invalidationHandler = { [weak self] in self?.connectionEnded(id) }
         queue.sync {
             connections += 1
             idleExit?.cancel()
@@ -75,12 +79,14 @@ final class Helper: NSObject, NSXPCListenerDelegate, TaurineHelperProtocol, @unc
         return true
     }
 
-    private func connectionEnded() {
+    private func connectionEnded(_ id: ObjectIdentifier) {
         queue.async {
             self.connections = max(0, self.connections - 1)
+            self.wanting.remove(id)
+            // A Taurine went away: never leave the Mac unable to sleep for it
+            if self.wanting.isEmpty, Pmset.sleepDisabled { Pmset.setSleepDisabled(false) }
             guard self.connections == 0 else { return }
-            // Taurine went away: never leave the Mac unable to sleep
-            if Pmset.sleepDisabled { Pmset.setSleepDisabled(false) }
+            self.wanting = []
             self.scheduleIdleExit()
         }
     }
@@ -98,8 +104,16 @@ final class Helper: NSObject, NSXPCListenerDelegate, TaurineHelperProtocol, @unc
     // MARK: - TaurineHelperProtocol
 
     func setSleepDisabled(_ disabled: Bool, reply: @escaping @Sendable (Bool, String?) -> Void) {
+        // Which Taurine is asking: only known on the thread the request came in on
+        guard let caller = NSXPCConnection.current().map(ObjectIdentifier.init) else {
+            reply(false, "No connection")
+            return
+        }
         queue.async {
-            let (ok, message) = Pmset.setSleepDisabled(disabled)
+            if disabled { self.wanting.insert(caller) } else { self.wanting.remove(caller) }
+            let wanted = !self.wanting.isEmpty
+            guard wanted != Pmset.sleepDisabled else { reply(true, nil); return }
+            let (ok, message) = Pmset.setSleepDisabled(wanted)
             reply(ok, message)
         }
     }

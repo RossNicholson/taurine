@@ -163,6 +163,14 @@ final class TriggerTests: XCTestCase {
         XCTAssertTrue(decoded.commandsOnlyWhenBusy)
     }
 
+    func testDamagedSettingsAreKeptInRange() throws {
+        let json = #"{"added":["schedule","cpu"],"scheduleDays":[0,2,8,-1],"scheduleStart":5000,"scheduleEnd":-3,"cpuPercent":500,"networkKBps":0,"graceMinutes":999}"#
+        let t = try JSONDecoder().decode(TriggerSettings.self, from: Data(json.utf8))
+        XCTAssertEqual(t.scheduleDays, [2])
+        XCTAssertEqual([t.scheduleStart, t.scheduleEnd, t.cpuPercent, t.networkKBps, t.graceMinutes], [540, 1020, 50, 100, 2])
+        _ = ScheduleText.summary(t) // used to crash on day 0 or 8
+    }
+
     func testListWording() {
         XCTAssertEqual(TriggerEvaluator.list(["a"]), "a")
         XCTAssertEqual(TriggerEvaluator.list(["a", "b"]), "a and b")

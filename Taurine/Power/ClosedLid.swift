@@ -32,6 +32,8 @@ final class ClosedLid: ObservableObject {
     private var wanted = false
     /// Reconnections since the last success, so a helper that can't start isn't retried forever
     private var retries = 0
+    /// Retries ran out: don't ask again until closed-lid mode is next switched off
+    private var gaveUp = false
 
     init() {
         refreshStatus()
@@ -73,8 +75,12 @@ final class ClosedLid: ObservableObject {
 
     /// Switches "never sleep" on or off through the helper
     func set(_ on: Bool) {
+        if !on { gaveUp = false; retries = 0 }
+        if on && gaveUp { return }
         guard on != wanted || (on && connection == nil) else { return }
         wanted = on
+        // The helper may have been approved in System Settings since we last looked
+        if status != .ready { refreshStatus() }
         guard status == .ready else {
             if !on { isActive = false }
             return
@@ -111,11 +117,12 @@ final class ClosedLid: ObservableObject {
             let new = NSXPCConnection(machServiceName: HelperInfo.machService, options: .privileged)
             new.remoteObjectInterface = NSXPCInterface(with: TaurineHelperProtocol.self)
             new.setCodeSigningRequirement(HelperInfo.helperRequirement)
-            new.invalidationHandler = { [weak self] in
-                Task { @MainActor in self?.connectionLost() }
+            // Only this connection's end counts: an older one closing late mustn't drop a newer one
+            new.invalidationHandler = { [weak self, weak new] in
+                Task { @MainActor in self?.connectionLost(new) }
             }
-            new.interruptionHandler = { [weak self] in
-                Task { @MainActor in self?.connectionLost() }
+            new.interruptionHandler = { [weak self, weak new] in
+                Task { @MainActor in self?.connectionLost(new) }
             }
             new.resume()
             connection = new
@@ -134,7 +141,8 @@ final class ClosedLid: ObservableObject {
 
     /// The helper went away (or was restarted): it has switched "never sleep"
     /// off, so ask again if it's still wanted
-    private func connectionLost() {
+    private func connectionLost(_ lost: NSXPCConnection?) {
+        guard let lost, lost === connection else { return }
         connection = nil
         isActive = false
         guard wanted else { return }
@@ -143,6 +151,7 @@ final class ClosedLid: ObservableObject {
         if retries <= 3 {
             set(true)
         } else {
+            gaveUp = true
             lastError = "The closed-lid helper keeps stopping. Try turning closed-lid mode off and on."
         }
     }

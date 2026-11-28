@@ -130,6 +130,13 @@ struct TriggerSettings: Codable, Equatable, Sendable {
         scheduleStart = (try? c.decodeIfPresent(Int.self, forKey: .scheduleStart)) ?? nil ?? fallback.scheduleStart
         scheduleEnd = (try? c.decodeIfPresent(Int.self, forKey: .scheduleEnd)) ?? nil ?? fallback.scheduleEnd
         graceMinutes = (try? c.decodeIfPresent(Int.self, forKey: .graceMinutes)) ?? nil ?? fallback.graceMinutes
+        // Hand-edited or damaged settings: keep numbers in range (bad days would crash the panel)
+        scheduleDays = scheduleDays.filter { (1...7).contains($0) }
+        if !(0..<1440).contains(scheduleStart) { scheduleStart = fallback.scheduleStart }
+        if !(0..<1440).contains(scheduleEnd) { scheduleEnd = fallback.scheduleEnd }
+        if !(1...1_000_000).contains(networkKBps) { networkKBps = fallback.networkKBps }
+        if !(1...100).contains(cpuPercent) { cpuPercent = fallback.cpuPercent }
+        if !(0...120).contains(graceMinutes) { graceMinutes = fallback.graceMinutes }
     }
 
     func encode(to encoder: Encoder) throws {

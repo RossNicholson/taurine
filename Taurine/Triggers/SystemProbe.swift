@@ -93,10 +93,15 @@ final class ProcessScanner {
                 guard tree.insert(pid).inserted else { continue }
                 queue.append(contentsOf: children[pid] ?? [])
             }
-            let time = tree.reduce(UInt64(0)) { $0 &+ Self.cpuTime($1) }
+            let readings = tree.map(Self.cpuTime)
+            let time = readings.reduce(UInt64(0)) { $0 &+ ($1 ?? 0) }
             times[wanted] = time
             var busy: Bool?
-            if let elapsed, elapsed > 0, let previous = lastTime[wanted] {
+            if readings.contains(nil) {
+                // Another user's process (run with sudo): its time can't be
+                // read, so don't call it idle
+                busy = true
+            } else if let elapsed, elapsed > 0, let previous = lastTime[wanted] {
                 // Processes that ended take their time with them: never below zero
                 let used = time > previous ? Double(time - previous) / 1e9 : 0
                 busy = used / elapsed >= Self.busyShare
@@ -108,15 +113,18 @@ final class ProcessScanner {
     }
 
     /// Processor time a process has used, in nanoseconds
-    private static func cpuTime(_ pid: pid_t) -> UInt64 {
+    private static func cpuTime(_ pid: pid_t) -> UInt64? {
         var usage = rusage_info_v2()
         let status = withUnsafeMutablePointer(to: &usage) { pointer in
             pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
                 proc_pid_rusage(pid, RUSAGE_INFO_V2, $0)
             }
         }
-        guard status == 0 else { return 0 }
-        let ticks = usage.ri_user_time &+ usage.ri_system_time
+        // Gone since the list was made: nothing to add. Not allowed: unknown
+        guard status == 0 else { return errno == ESRCH ? 0 : nil }
+        // With the time of children it has reaped: when a child ends, its time
+        // moves to its parent instead of vanishing from the sum
+        let ticks = usage.ri_user_time &+ usage.ri_system_time &+ usage.ri_child_user_time &+ usage.ri_child_system_time
         return ticks &* timebase.numer / timebase.denom
     }
 
@@ -187,25 +195,36 @@ final class ProcessScanner {
 /// Bytes a second in and out over Wi-Fi and Ethernet (the en interfaces, so a
 /// VPN's tunnel isn't counted twice)
 final class NetworkMeter {
-    private var last: (bytes: UInt64, date: Date)?
+    private var last: (bytes: [UInt16: UInt64], date: Date)?
 
     func bytesPerSecond(now: Date) -> Double? {
-        guard let bytes = Self.totalBytes() else { return nil }
+        guard let bytes = Self.bytesByInterface() else { return nil }
         defer { last = (bytes, now) }
         guard let last, now > last.date else { return nil }
         let seconds = now.timeIntervalSince(last.date)
-        // A counter reset (interface came back) isn't a burst of traffic
-        guard bytes >= last.bytes, seconds > 0.2 else { return 0 }
-        return Double(bytes - last.bytes) / seconds
+        guard seconds > 0.2 else { return 0 }
+        // Each interface on its own: one that just appeared (a dock's Ethernet)
+        // brings its old count, and one that reset counts from zero; neither
+        // is a burst of traffic
+        var moved: UInt64 = 0
+        for (index, now) in bytes {
+            if let before = last.bytes[index], now >= before { moved &+= now - before }
+        }
+        return Double(moved) / seconds
     }
 
     static func totalBytes() -> UInt64? {
+        bytesByInterface().map { $0.values.reduce(0, &+) }
+    }
+
+    /// Bytes in and out so far on each en interface, by interface index
+    static func bytesByInterface() -> [UInt16: UInt64]? {
         var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
         var size = 0
         guard sysctl(&mib, 6, nil, &size, nil, 0) == 0, size > 0 else { return nil }
         var buffer = [UInt8](repeating: 0, count: size)
         guard sysctl(&mib, 6, &buffer, &size, nil, 0) == 0 else { return nil }
-        var total: UInt64 = 0
+        var total: [UInt16: UInt64] = [:]
         var offset = 0
         var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE) + 1)
         buffer.withUnsafeBytes { raw in
@@ -216,7 +235,7 @@ final class NetworkMeter {
                     let message = raw.loadUnaligned(fromByteOffset: offset, as: if_msghdr2.self)
                     if if_indextoname(UInt32(message.ifm_index), &name) != nil,
                        name.prefix(2) == [CChar(UInt8(ascii: "e")), CChar(UInt8(ascii: "n"))] {
-                        total &+= message.ifm_data.ifi_ibytes &+ message.ifm_data.ifi_obytes
+                        total[message.ifm_index, default: 0] &+= message.ifm_data.ifi_ibytes &+ message.ifm_data.ifi_obytes
                     }
                 }
                 offset += Int(header.ifm_msglen)

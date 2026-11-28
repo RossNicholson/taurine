@@ -169,7 +169,7 @@ private struct PowerSettings: View {
             .opacity(laptop ? 1 : 0.55)
 
             SettingToggle(title: "Look active in chat apps",
-                          detail: "Teams, Slack and the like mark you away when you've not touched the Mac for a while. While Taurine keeps it awake, it nudges the pointer (without moving it) after a minute idle.",
+                          detail: "Teams, Slack and the like mark you away when you've not touched the Mac for a while. While Taurine keeps it awake, it nudges the pointer (without moving it) after a minute idle. That also keeps the screen on.",
                           isOn: Binding(get: { prefs.lookActive }, set: { setLookActive($0) })) {
                 if prefs.lookActive && !accessibilityAllowed {
                     VStack(alignment: .leading, spacing: 6) {

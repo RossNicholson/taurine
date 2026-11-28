@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.pwr_mgt
 import Combine
 
 /// A timer you started: for a while, until a time, or until you stop it
@@ -200,6 +201,25 @@ final class AwakeController: ObservableObject {
         }
     }
 
+    /// Closed-lid mode was wanted at the last apply
+    private var closedLidWanted = false
+
+    /// When closed-lid mode ends with the lid already shut (in a bag, say),
+    /// macOS doesn't look at the lid again, so the Mac would keep running.
+    /// Put it to sleep, as shutting the lid would have. Not with a screen
+    /// plugged in: that's Apple's own clamshell mode.
+    private func sleepIfLidShut() {
+        guard MacHardware.hasLid else { return }
+        // Give the helper a moment to switch "never sleep" off first
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard MacHardware.lidClosed, NSScreen.screens.isEmpty else { return }
+            let port = IOPMFindPowerManagement(kIOMainPortDefault)
+            guard port != 0 else { return }
+            IOPMSleepSystem(port)
+            IOServiceClose(port)
+        }
+    }
+
     /// The last trigger request answered, and why it was refused (nil when it wasn't)
     private var triggerAnswer: (reply: String, refused: String?)?
 
@@ -287,9 +307,15 @@ final class AwakeController: ObservableObject {
             pausedForBattery = true
             // Crossing the line ends the timer; starting one again after that is your call
             if timer != nil || !holds.isEmpty || !triggerReasons.isEmpty {
+                // Holds and triggers pick up again on the charger; the timer is over
+                let resumes = !holds.isEmpty || !triggerReasons.isEmpty
+                let hadTimer = timer != nil
                 timer = nil
                 timerChanged(now: now)
-                onAutoStop?("The battery is at \(new.percent ?? 0)%, so Taurine let your Mac sleep. It carries on when you plug in.")
+                var text = "The battery is at \(new.percent ?? 0)%, so Taurine let your Mac sleep."
+                if resumes { text += " Triggers and commands carry on when you plug in." }
+                if hadTimer { text += " The timer has ended." }
+                onAutoStop?(text)
             }
         } else if !low && pausedForBattery {
             pausedForBattery = false
@@ -315,7 +341,10 @@ final class AwakeController: ObservableObject {
         assertion.update(system: awake, display: awake && (timerWantsScreen || automaticWantsScreen), name: name)
 
         let lidAllowed = !prefs.closedLidOnlyOnPower || power.onAC || !power.hasBattery
-        closedLid.set(awake && prefs.closedLid && lidAllowed)
+        let lidWanted = awake && prefs.closedLid && lidAllowed
+        if closedLidWanted && !lidWanted && closedLid.isActive { sleepIfLidShut() }
+        closedLidWanted = lidWanted
+        closedLid.set(lidWanted)
 
         jiggler.setRunning(awake && prefs.lookActive)
 

@@ -58,22 +58,30 @@ let ownApp: URL? = {
     return app
 }()
 
-/// Sends a command to the app, starting it in the background if needed
-func send(_ command: Command) {
+/// Sends a command to the app, starting it in the background if needed.
+/// With `fatal` false it warns instead of exiting, and says whether it worked.
+@discardableResult
+func send(_ command: Command, fatal: Bool = true) -> Bool {
+    func problem(_ message: String) -> Bool {
+        if fatal { fail(message) }
+        FileHandle.standardError.write(Data("taurine: \(message)\n".utf8))
+        return false
+    }
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.activates = false
     configuration.addsToRecentItems = false
     let done = DispatchSemaphore(value: 0)
     nonisolated(unsafe) var failure: Error?
     guard let app = ownApp ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: Command.appBundleID) else {
-        fail("Taurine isn't installed. Get it with: brew install --cask rossnicholson/tap/taurine")
+        return problem("Taurine isn't installed. Get it with: brew install --cask rossnicholson/tap/taurine")
     }
     NSWorkspace.shared.open([command.url], withApplicationAt: app, configuration: configuration) { _, error in
         failure = error
         done.signal()
     }
-    if done.wait(timeout: .now() + 15) == .timedOut { fail("Taurine didn't answer") }
-    if let failure { fail("couldn't reach Taurine: \(failure.localizedDescription)") }
+    if done.wait(timeout: .now() + 15) == .timedOut { return problem("Taurine didn't answer") }
+    if let failure { return problem("couldn't reach Taurine: \(failure.localizedDescription)") }
+    return true
 }
 
 func appIsRunning() -> Bool {
@@ -231,7 +239,8 @@ func runTrigger(_ arguments: [String]) -> Never {
 func describe(_ status: StatusFile?) -> String {
     guard appIsRunning() else { return "Taurine isn't running." }
     guard let status else { return "Taurine is running." }
-    if status.pausedForBattery { return "Paused: the battery is low." }
+    // A timer started after the pause ("Keep awake anyway") still counts
+    if status.pausedForBattery && !status.awake { return "Paused: the battery is low." }
     guard status.awake else { return "Not keeping your Mac awake." }
     var lines: [String] = []
     if let until = status.until {
@@ -293,12 +302,33 @@ func runWhile(_ arguments: [String]) -> Never {
     }
     let label = ([URL(fileURLWithPath: arguments[0]).lastPathComponent] + arguments.dropFirst().prefix(2))
         .joined(separator: " ")
-    send(.hold(pid: pid, label: label))
+    // The command is running now, so never exit early: if Taurine can't be
+    // reached, say so and carry on waiting, keeping its exit code
+    if !send(.hold(pid: pid, label: label), fatal: false) {
+        FileHandle.standardError.write(Data("taurine: \(arguments[0]) carries on, but this Mac may sleep\n".utf8))
+    }
+    func appPID() -> pid_t? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: Command.appBundleID).first?.processIdentifier
+    }
+    var heldBy = appPID()
 
     var status: Int32 = 0
-    while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+    var checks = 0
+    while true {
+        let result = waitpid(pid, &status, WNOHANG)
+        if result == pid { break }
+        if result == -1 && errno != EINTR { break }
+        usleep(200_000)
+        checks += 1
+        // Every few seconds: if Taurine restarted (an update, a crash), it
+        // forgot the hold, so tell it again
+        if checks % 25 == 0, let now = appPID(), now != heldBy {
+            heldBy = now
+            send(.hold(pid: pid, label: label), fatal: false)
+        }
+    }
     // The app notices the process end by itself; this just makes it immediate
-    send(.release(pid: pid))
+    send(.release(pid: pid), fatal: false)
     let signalled = status & 0x7f
     if signalled != 0 && signalled != 0x7f { exit(128 + signalled) }
     exit((status >> 8) & 0xff)

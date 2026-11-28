@@ -16,9 +16,12 @@ final class PowerAssertion {
     /// Hold (or let go of) each assertion. `name` is what `pmset` shows.
     func update(system wantSystem: Bool, display wantDisplay: Bool, name newName: String) {
         if newName != name {
-            // Renaming means taking new ones out
-            release()
+            // Renamed in place: letting go and taking new ones would leave a
+            // moment with nothing holding the Mac awake
             name = newName
+            for id in [system, display].compactMap({ $0 }) {
+                IOPMAssertionSetProperty(id, kIOPMAssertionNameKey as CFString, name as CFString)
+            }
         }
         if wantSystem, system == nil {
             system = Self.create(kIOPMAssertionTypePreventUserIdleSystemSleep, name: name)

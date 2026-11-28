@@ -121,7 +121,8 @@ enum Length: Equatable, Hashable, Sendable, Codable {
             return
         }
         if let minutes = Double(text) {
-            guard minutes > 0, minutes * 60 < Double(Int32.max) else { return nil }
+            // At least a second once rounded: "0.001" isn't a timer
+            guard (minutes * 60).rounded() >= 1, minutes * 60 < Double(Int32.max) else { return nil }
             self = .seconds(Int((minutes * 60).rounded()))
             return
         }
@@ -147,7 +148,7 @@ enum Length: Equatable, Hashable, Sendable, Codable {
             guard used == ["h"], let minutes = Double(number) else { return nil }
             total += minutes * 60
         }
-        guard total >= 1, total < Double(Int32.max) else { return nil }
+        guard total.rounded() >= 1, total < Double(Int32.max) else { return nil }
         self = .seconds(Int(total.rounded()))
     }
 

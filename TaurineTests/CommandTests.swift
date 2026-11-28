@@ -19,6 +19,13 @@ final class CommandTests: XCTestCase {
         }
     }
 
+    func testTinyLengthsAreRefused() {
+        XCTAssertNil(Length("0.001"), "rounds to no time at all")
+        XCTAssertNil(Length("0.4s"))
+        XCTAssertEqual(Length("0.02"), .seconds(1))
+        XCTAssertEqual(Length("1s"), .seconds(1))
+    }
+
     func testLengthTextParsesBack() {
         for length in Preferences.lengths + [.seconds(5400), .seconds(45), .seconds(3661)] {
             XCTAssertEqual(Length(length.text), length, length.text)

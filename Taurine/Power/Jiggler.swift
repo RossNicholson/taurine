@@ -41,7 +41,8 @@ final class Jiggler {
     }
 
     private static func nudgeIfIdle() {
-        guard idleSeconds >= idleBeforeNudge, hasPermission,
+        // Not when the screen's been put to sleep on purpose (hot corner, ⌃⇧⏏): a nudge would wake it
+        guard idleSeconds >= idleBeforeNudge, hasPermission, CGDisplayIsAsleep(CGMainDisplayID()) == 0,
               let location = CGEvent(source: nil)?.location,
               let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .mouseMoved,
                                   mouseCursorPosition: location, mouseButton: .left) else { return }
